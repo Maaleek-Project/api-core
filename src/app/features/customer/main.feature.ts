@@ -59,6 +59,15 @@ export class MainFeature {
         }
     }
 
+    async deleteAllNotifications(account: AccountDtm): Promise<ApiResponse<number>> {
+        try {
+            const count = await this.notificationRepo.removeAllByAccount(account.id);
+            return ApiResponseUtil.ok(count, 'Notifications supprimées', 'Toutes vos notifications ont bien été supprimées .');
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
+    }
+
     async readedNotification(account: AccountDtm, notificationId: string): Promise<ApiResponse<String>> {
         try {
             const notification = await this.notificationRepo.findById(notificationId, account.id);

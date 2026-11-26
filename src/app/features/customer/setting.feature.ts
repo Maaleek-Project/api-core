@@ -54,7 +54,7 @@ export class SettingFeature {
         }
     }
 
-    async updateCustomerInfo(accountDtm : AccountDtm, updateCustomerContext : UpdateCustomerContext, file: Express.Multer.File) : Promise<ApiResponse<AccountDtm>> {
+    async updateCustomerInfo(accountDtm : AccountDtm, updateCustomerContext : UpdateCustomerContext, file?: Express.Multer.File) : Promise<ApiResponse<AccountDtm>> {
         try {
 
             const user : UserModel | null = await this.userRepo.findById(accountDtm.user.id)
@@ -64,21 +64,26 @@ export class SettingFeature {
                 return ApiResponseUtil.error('Session inactive','Désolé, votre session a expiré, merci de bien vouloir vous reconnecter et réessayer .', 'unauthorized')
             }
 
-            const buffer = fs.readFileSync(file.path);
-            const folder = "maaleek/avatars";
+            // La photo est facultative : l'utilisateur peut modifier son identité
+            // sans renvoyer d'avatar.
+            if (file) {
+                const buffer = fs.readFileSync(file.path);
+                const folder = "maaleek/avatars";
 
-            await this.r2Service.uploadFile(
-                file.filename,
-                buffer,
-                file.mimetype,
-                folder
-            );
+                await this.r2Service.uploadFile(
+                    file.filename,
+                    buffer,
+                    file.mimetype,
+                    folder
+                );
 
-            if (user.picture &&  user.picture.trim() !== "" &&  user.picture !== `${folder}/${file.filename}`) {
-                await this.r2Service.deleteFile(user.picture);
+                if (user.picture &&  user.picture.trim() !== "" &&  user.picture !== `${folder}/${file.filename}`) {
+                    await this.r2Service.deleteFile(user.picture);
+                }
+
+                user.picture = `${folder}/${file.filename}`;
             }
 
-            user.picture = `${folder}/${file.filename}`;
             user.civility = updateCustomerContext.civility
             user.name = updateCustomerContext.name
             user.surname = updateCustomerContext.surname
@@ -89,7 +94,8 @@ export class SettingFeature {
 
             const collection = await this.firebaseService.get('business_card_trackings', account.document_id!)
 
-            if(collection != null){
+            // L'étape « profil » est validée dès qu'une photo est en place.
+            if(collection != null && user.picture && user.picture.trim() !== ""){
                 if(!collection.setup.profil){
                     await this.firebaseService.update('business_card_trackings', account.document_id!, {
                         setup : {profil : true , business_card : collection.setup.business_card}

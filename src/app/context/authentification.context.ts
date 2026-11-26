@@ -1,5 +1,5 @@
 import { Optional } from '@nestjs/common';
-import { IsString, IsNotEmpty } from 'class-validator';
+import { IsString, IsNotEmpty, MinLength } from 'class-validator';
 
 export class InitiatedContext {
 
@@ -8,6 +8,28 @@ export class InitiatedContext {
 
     @IsNotEmpty({ message: 'Please select a country .' })
     country_id : string;
+}
+
+export class ForgotPasswordContext {
+
+    @IsNotEmpty({ message: 'Login is required .' })
+    login : string;
+
+    @IsNotEmpty({ message: 'Please select a country .' })
+    country_id : string;
+}
+
+export class ResetPasswordContext {
+
+    @IsNotEmpty({ message: 'Login is required .' })
+    login : string;
+
+    @IsNotEmpty({ message: 'Please select a country .' })
+    country_id : string;
+
+    @IsString({ message: 'Password is required .' })
+    @MinLength(6, { message: 'Password must contain at least 6 characters .' })
+    password : string;
 }
 
 export class ValidateCodeContext {

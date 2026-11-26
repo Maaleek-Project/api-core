@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { InitiatedContext, SignInContext, SignInWebContext, SignUpContext, ValidateCodeContext } from "src/app/context/authentification.context";
+import { ForgotPasswordContext, InitiatedContext, ResetPasswordContext, SignInContext, SignInWebContext, SignUpContext, ValidateCodeContext } from "src/app/context/authentification.context";
 import { OtpRepo } from "src/app/repo/otp_repo";
 import { AccountRepo } from "src/app/repo/account_repo";
 import { SharedUtil } from "src/app/utils/shared.util";
@@ -26,6 +26,9 @@ import { CompanyRepo } from "src/app/repo/company_repo";
 import { CompanySessionDtm } from "src/core/domain/dtms/company_session.dtm";
 import { PrismaService } from "src/prisma.service";
 
+/** Type d'OTP dédié à la réinitialisation du mot de passe. */
+const RESET_PASSWORD = 'reset_password';
+
 @Injectable()
 export class AuthentificationFeature {
 
@@ -42,7 +45,10 @@ export class AuthentificationFeature {
         private readonly firebaseService: FirebaseService,
     ) {}
 
-    private async sendSmsCode(phoneNumber: string, code: string): Promise<void> {
+    private async sendSmsCode(phoneNumber: string, code: string, purpose: 'account' | 'reset' = 'account'): Promise<void> {
+        const content = purpose === 'reset'
+            ? `Votre code de réinitialisation Maaleek est ${code}. Il expire dans 3 minutes. Ne le communiquez à personne.`
+            : `Entrez le code ${code} afin de valider votre compte. Attention, le code expirera dans 3 minutes.`;
         await fetch("https://apis.letexto.com/v1/messages/send", {
             method: 'POST',
             headers: {
@@ -52,9 +58,110 @@ export class AuthentificationFeature {
             body: JSON.stringify({
                 "from": "Maaleek",
                 "to": phoneNumber,
-                "content": `Entrez le code ${code} afin de valider votre compte. Attention, le code expirera dans 3 minutes.`,
+                "content": content,
             })
         });
+    }
+
+    /** Retrouve un compte par numéro (même logique que la connexion). */
+    private async resolveAccount(login: string, country_id: string): Promise<AccountModel | null> {
+        let account = await this.accountRepo.fetchByLogin(login, country_id);
+        if (account == null) {
+            const user = await this.userRepo.findByNumber(login);
+            if (user?.email) account = await this.accountRepo.fetchByIdentifiant(user.email);
+        }
+        return account;
+    }
+
+    /** Étape 1 — mot de passe oublié : envoie un code SMS de réinitialisation. */
+    async forgotPassword(context: ForgotPasswordContext): Promise<ApiResponse<OtpDtm>> {
+        try {
+            const country: CountryModel | null = await this.resourceRepo.findCountry(context.country_id);
+            if (country == null) {
+                return ApiResponseUtil.error('Pays inexistant', 'Désole, le pays selectionné semble ne pas exister, merci de bien vouloir réessayer avec un autre pays .', 'not_found');
+            }
+
+            const account = await this.resolveAccount(context.login, context.country_id);
+            if (account == null) {
+                return ApiResponseUtil.error('Compte inexistant', 'Aucun compte n\'est associé à ce numéro, merci de vérifier votre saisie .', 'not_found');
+            }
+            if (account.locked) {
+                return ApiResponseUtil.error('Compte bloqué', 'Votre compte est bloqué, merci de bien vouloir contacter notre service pour une vérification de votre identité .', 'conflict');
+            }
+
+            const code = SharedUtil.generateOtp(4);
+            const existing = await this.otpRepo.findAction(RESET_PASSWORD, 'waiting', context.login, context.country_id)
+                ?? await this.otpRepo.findAction(RESET_PASSWORD, 'done', context.login, context.country_id);
+
+            let otp: OtpModel;
+            if (existing == null) {
+                otp = { id: uuidv4(), type: RESET_PASSWORD, value: context.login, country_id: context.country_id, state: 'waiting', attempt: 1, code };
+                await this.otpRepo.save(otp);
+            } else {
+                try {
+                    otp = await this.otpRepo.toValidate(existing, code); // limite : 3 envois / jour
+                } catch {
+                    return ApiResponseUtil.error('Trop de tentatives', 'Vous avez atteint la limite d\'envoi de codes pour aujourd\'hui, merci de réessayer demain .', 'conflict');
+                }
+                if (otp.state !== 'waiting') {
+                    otp.state = 'waiting';
+                    otp = await this.otpRepo.save(otp);
+                }
+            }
+
+            await this.sendSmsCode(`${country.code}${context.login}`, code, 'reset');
+
+            return ApiResponseUtil.ok(OtpDtm.fromOtpDtm(otp), 'Code envoyé', 'Un code de réinitialisation vous a été envoyé par SMS .');
+        } catch (e) {
+            console.log(e);
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
+    }
+
+    /**
+     * Étape 3 — définit le nouveau mot de passe.
+     * Exige un code `reset_password` validé (via `auth/validate-code`) depuis moins de 5 minutes.
+     */
+    async resetPassword(context: ResetPasswordContext): Promise<ApiResponse<string>> {
+        try {
+            const action = await this.otpRepo.findAction(RESET_PASSWORD, 'done', context.login, context.country_id);
+            if (action == null) {
+                return ApiResponseUtil.error('Vérification requise', 'Merci de valider le code reçu par SMS avant de définir un nouveau mot de passe .', 'not_found');
+            }
+            if (SharedUtil.isTimeUp(action.updated_at!, 5)) {
+                await this.otpRepo.remove(action);
+                return ApiResponseUtil.error('Temps écoulé', 'Le délai de réinitialisation est écoulé, merci de recommencer la procédure .', 'conflict');
+            }
+
+            const account = await this.resolveAccount(context.login, context.country_id);
+            if (account == null) {
+                return ApiResponseUtil.error('Compte inexistant', 'Aucun compte n\'est associé à ce numéro .', 'not_found');
+            }
+            if (account.locked) {
+                return ApiResponseUtil.error('Compte bloqué', 'Votre compte est bloqué, merci de bien vouloir contacter notre service pour une vérification de votre identité .', 'conflict');
+            }
+
+            const password = await this.authentificationService.hashPassword(context.password.trim());
+
+            await this.prisma.$transaction(async (tx) => {
+                await tx.account.update({ where: { id: account.id }, data: { password } });
+                // Ferme les sessions ouvertes : l'ancien mot de passe ne doit plus donner accès.
+                await tx.token.deleteMany({ where: { account_id: account.id } });
+                await this.otpRepo.remove(action, tx);
+                await this.notificationRepo.save({
+                    id: uuidv4(),
+                    account: account,
+                    type: NotificationType.OTHER,
+                    title: 'Mot de passe réinitialisé 🔐',
+                    message: 'Votre mot de passe a été modifié. Si vous n\'êtes pas à l\'origine de cette action, contactez notre assistance.',
+                }, tx);
+            });
+
+            return ApiResponseUtil.ok('', 'Mot de passe réinitialisé', 'Votre mot de passe a bien été modifié, vous pouvez vous connecter 🎉 .');
+        } catch (e) {
+            console.log(e);
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
     }
 
     async validateCode(context: ValidateCodeContext): Promise<ApiResponse<OtpDtm>> {
@@ -156,6 +263,7 @@ export class AuthentificationFeature {
 
     async signUp(context: SignUpContext): Promise<ApiResponse<AccountDtm>> {
         try {
+            
             const entity: EntityModel | null = await this.resourceRepo.findEntityByCode('Customer');
             const country: CountryModel | null = await this.resourceRepo.findCountry(context.country_id);
 

@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Post, Req, Res } from "@nestjs/common";
-import { InitiatedContext, SignInContext, SignInWebContext, SignUpContext, ValidateCodeContext } from "src/app/context/authentification.context";
+import { ForgotPasswordContext, InitiatedContext, ResetPasswordContext, SignInContext, SignInWebContext, SignUpContext, ValidateCodeContext } from "src/app/context/authentification.context";
 import { Response } from "express";
 import { AccountDtm } from "src/core/domain/dtms/account.dtm";
 import { AuthentificationFeature } from "src/app/features/shared/authentification.feature";
@@ -34,6 +34,30 @@ export class AuthentificationController {
         };
         const status = statusMap[initiated.code] ;
         return res.status(status).json(initiated);
+    }
+
+    @Post('forgot-password')
+    async forgotPassword(@Body() context: ForgotPasswordContext, @Res() res: Response) {
+        const result = await this.feature.forgotPassword(context);
+        const statusMap: Record<string, number> = {
+            success: 200,
+            not_found: 404,
+            conflict: 409,
+            internal_error: 500,
+        };
+        return res.status(statusMap[result.code] ?? 500).json(result);
+    }
+
+    @Post('reset-password')
+    async resetPassword(@Body() context: ResetPasswordContext, @Res() res: Response) {
+        const result = await this.feature.resetPassword(context);
+        const statusMap: Record<string, number> = {
+            success: 200,
+            not_found: 404,
+            conflict: 409,
+            internal_error: 500,
+        };
+        return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
     @Post('validate-code')

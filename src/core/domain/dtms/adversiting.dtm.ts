@@ -8,6 +8,8 @@ export class AdvertisingDtm {
     link : string;
     is_active : boolean;
     is_deleted : boolean;
+    /** Renseigné uniquement dans le flux « stories » (par utilisateur). */
+    is_viewed? : boolean;
 
     constructor(id: string, title: string, type : string, description: string, link: string, is_active: boolean, is_deleted: boolean) {
         this.id = id;

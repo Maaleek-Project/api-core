@@ -23,6 +23,17 @@ export class AdvertisingViewRepo implements IAdvertisingViewRepo {
         return this.prisma.advertisingView.count({ where: { advertising_id } });
     }
 
+    /** Publicités (parmi `advertising_ids`) déjà vues par le compte. */
+    async viewedIdsByAccount(account_id: string, advertising_ids: string[]): Promise<Set<string>> {
+        if (advertising_ids.length === 0) return new Set();
+        const rows = await this.prisma.advertisingView.findMany({
+            where   : { account_id, advertising_id: { in: advertising_ids } },
+            select  : { advertising_id: true },
+            distinct: ['advertising_id'],
+        });
+        return new Set(rows.map(r => r.advertising_id));
+    }
+
     private toView(raw: any): AdvertisingViewModel {
         return {
             id             : raw.id,

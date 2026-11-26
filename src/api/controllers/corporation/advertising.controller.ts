@@ -98,8 +98,8 @@ export class AdvertisingController {
 
     @EntityType(['Customer', 'Company', 'Manager'])
     @Get('all-by-company')
-    async listingAllByCompany(@Res() res: Response) {
-        const result = await this.feature.listingAllByCompany();
+    async listingAllByCompany(@Req() req: Request, @Res() res: Response) {
+        const result = await this.feature.listingAllByCompany(req['user'].id);
         const statusMap: Record<string, number> = {
             success: 200,
             internal_error: 500,

@@ -49,6 +49,18 @@ export class MainController {
     }
 
     @EntityType(['Customer' , 'Company', 'Manager'])
+    @Delete('user-remove-all-notifications')
+    async deleteAllNotifications(@Req() req: Request, @Res() res: Response) {
+        const deleted = await this.feature.deleteAllNotifications(AccountDtm.fromAccountDtm(req['user']));
+        const statusMap: Record<string, number> = {
+            success: 200,
+            internal_error: 500,
+        };
+        const status = statusMap[deleted.code] ;
+        return res.status(status).json(deleted);
+    }
+
+    @EntityType(['Customer' , 'Company', 'Manager'])
     @Put('user-readed-notification')
     async readedNotification(@Req() req: Request, @Query('id') context: string, @Res() res: Response) {
         const readedNotification = await this.feature.readedNotification(AccountDtm.fromAccountDtm(req['user']), context);

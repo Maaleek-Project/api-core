@@ -25,6 +25,15 @@ export default async function UserSeeder() {
             number: '0000000000',
             login : 'oscar.maaleek@console.com',
             password : 'Maaleek@2024!'
+        },
+        {
+            id: uuidv4(),
+            civility: 'Mr',
+            name: 'Kouame',
+            surname: 'Fabrice',
+            number: '1111111111',
+            login : 'fabrice.maaleek@console.com',
+            password : 'Maaleek@2024!'
         }
     ]
 

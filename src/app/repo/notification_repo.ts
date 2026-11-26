@@ -26,6 +26,15 @@ export class NotificationRepo implements INotificationRepo {
         });
     }
 
+    /** Suppression (logique) de toutes les notifications du compte. Renvoie le nombre supprimé. */
+    async removeAllByAccount(account_id: string): Promise<number> {
+        const result = await this.prisma.notification.updateMany({
+            where: { account_id, deleted: false },
+            data: { deleted: true, readed: true },
+        });
+        return result.count;
+    }
+
     async readed(notification: NotificationModel): Promise<void> {
         await this.prisma.notification.update({
             where: { id: notification.id },

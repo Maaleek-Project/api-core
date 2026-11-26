@@ -172,9 +172,12 @@ export class AdvertisingFeature {
         }
     }
 
-    async listingAllByCompany(): Promise<ApiResponse<CompanyAdvertisingsDtm[]>> {
+    async listingAllByCompany(accountId: string): Promise<ApiResponse<CompanyAdvertisingsDtm[]>> {
         try {
             const allAds = await this.advertisingRepo.findAll();
+
+            // État « vu » propre à l'utilisateur connecté.
+            const viewedIds = await this.advertisingViewRepo.viewedIdsByAccount(accountId, allAds.map(ad => ad.id));
 
             // Groupement par entreprise en préservant l'ordre d'apparition
             const grouped = new Map<string, { company: CompanyModel; ads: AdvertisingModel[] }>();
@@ -186,7 +189,7 @@ export class AdvertisingFeature {
             }
 
             const result = Array.from(grouped.values())
-                .map(({ company, ads }) => CompanyAdvertisingsDtm.fromGroup(company, ads));
+                .map(({ company, ads }) => CompanyAdvertisingsDtm.fromGroup(company, ads, viewedIds));
 
             return ApiResponseUtil.ok(result, '', 'Publicités groupées par entreprise 🎉 .');
         } catch (e) {

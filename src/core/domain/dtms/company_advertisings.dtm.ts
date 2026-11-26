@@ -28,7 +28,7 @@ export class CompanyAdvertisingsDtm {
         this.total        = advertisings.length;
     }
 
-    static fromGroup(company: CompanyModel, ads: AdvertisingModel[]): CompanyAdvertisingsDtm {
+    static fromGroup(company: CompanyModel, ads: AdvertisingModel[], viewedIds: Set<string> = new Set()): CompanyAdvertisingsDtm {
         return new CompanyAdvertisingsDtm(
             {
                 id                    : company.id,
@@ -41,7 +41,11 @@ export class CompanyAdvertisingsDtm {
                 front_background_color: company.front_background_color ?? null,
                 back_background_color : company.back_background_color  ?? null,
             },
-            ads.map(AdvertisingDtm.fromAdvertisingDtm),
+            ads.map(ad => {
+                const dtm = AdvertisingDtm.fromAdvertisingDtm(ad);
+                dtm.is_viewed = viewedIds.has(ad.id);
+                return dtm;
+            }),
         );
     }
 }
