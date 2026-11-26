@@ -13,6 +13,8 @@ RUN npm install
 COPY --chown=node:node . .
 
 FROM dependencies AS build
+COPY --chown=node:node prisma ./prisma
+RUN npx prisma generate
 RUN npm run build --ignore-ts-errors
 
 FROM node:${NODE_VERSION}-alpine AS production
@@ -30,12 +32,8 @@ RUN npm install --omit=dev
 # 2. Copier le build
 COPY --chown=node:node --from=build /home/node/app/dist ./dist
 
-# 3. Copier prisma
-COPY --chown=node:node prisma ./prisma
 
-# 5. Générer le client Prisma
-RUN npx prisma generate
 
-EXPOSE $PORT
+EXPOSE 8080
 
 CMD ["dumb-init", "node", "dist/src/main.js"]
