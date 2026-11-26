@@ -33,9 +33,6 @@ COPY --chown=node:node --from=build /home/node/app/dist ./dist
 # 3. Copier prisma
 COPY --chown=node:node prisma ./prisma
 
-# 4. Copier .env (LE PLUS IMPORTANT)
-COPY --chown=node:node .env .env
-
 # 5. Générer le client Prisma
 RUN npx prisma generate
 
