@@ -39,6 +39,7 @@ COPY --chown=node:node --from=prod-deps /app/node_modules ./node_modules
 COPY --chown=node:node --from=build /app/dist ./dist
 COPY --chown=node:node --from=build /app/prisma ./prisma
 
+RUN mkdir -p /home/node/app/upload && chown -R node:node /home/node/app
 USER node
 EXPOSE 8080
 
