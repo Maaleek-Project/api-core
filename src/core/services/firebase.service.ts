@@ -32,7 +32,7 @@ export class FirebaseService implements OnModuleInit {
     async getAccessToken(): Promise<string | null> {
         const auth = new google.auth.JWT({
             email: process.env.FIREBASE_CLIENT_EMAIL,
-            key: process.env.FIREBASE_PRIVATE_KEY,
+            key:  process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
             scopes: [this.MESSAGING_SCOPE],
         })
         return new Promise((resolve, reject) => {
