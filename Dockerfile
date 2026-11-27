@@ -1,5 +1,5 @@
 # ============================================================
-# Étape 1 : toutes les dépendances 
+# Étape 1 : toutes les dépendances (y compris dev)
 # ============================================================
 FROM node:22-alpine AS deps
 WORKDIR /app
@@ -42,4 +42,4 @@ COPY --chown=node:node --from=build /app/prisma ./prisma
 USER node
 EXPOSE 8080
 
-CMD ["dumb-init", "node", "dist/src/main.js"]
+CMD ["dumb-init", "sh", "-c", "npx prisma migrate deploy && node dist/src/main.js"]
