@@ -37,16 +37,16 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       
-  # deploy:
-  #   needs: build
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - name: Préparer la connexion SSH
-  #       run: |
-  #         mkdir -p ~/.ssh
-  #         echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
-  #         chmod 600 ~/.ssh/id_ed25519
-  #         echo "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Préparer la connexion SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.VPS_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
 
-  #     - name: Déployer sur Kubernetes
-  #       run: ssh deployer@${{ vars.VPS_HOST }} "backend maaleek-coreapi ${{ env.IMAGE }}:${{ github.sha }}"
+      - name: Déployer sur Kubernetes
+        run: ssh deployer@${{ vars.VPS_HOST }} "backend coreapi ${{ env.IMAGE }}:${{ github.sha }}"
