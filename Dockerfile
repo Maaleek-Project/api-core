@@ -1,39 +1,45 @@
-ARG NODE_VERSION=21.7.3
-FROM node:${NODE_VERSION}-alpine AS build-stage
+# ============================================================
+# Étape 1 : toutes les dépendances 
+# ============================================================
+FROM node:22-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
 
-RUN apk --no-cache add dumb-init
-RUN mkdir -p /home/node/app && chown -R node:node /home/node/app
-WORKDIR /home/node/app
-
-USER node
-
-FROM build-stage AS dependencies
-COPY --chown=node:node package.json package-lock.json ./
-RUN npm install
-COPY --chown=node:node . .
-
-FROM dependencies AS build
-COPY --chown=node:node prisma ./prisma
+# ============================================================
+# Étape 2 : génération Prisma + compilation
+# ============================================================
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
 RUN npx prisma generate
-RUN npm run build --ignore-ts-errors
+RUN npm run build
 
-FROM node:${NODE_VERSION}-alpine AS production
+# ============================================================
+# Étape 3 : dépendances de production uniquement
+# ============================================================
+FROM node:22-alpine AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+# Client Prisma généré à l'étape 2
+COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
 
-RUN apk --no-cache add dumb-init
-RUN mkdir -p /home/node/app && chown -R node:node /home/node/app
+# ============================================================
+# Étape 4 : image finale
+# ============================================================
+FROM node:22-alpine AS production
+RUN apk add --no-cache dumb-init
+ENV NODE_ENV=production
 WORKDIR /home/node/app
 
+COPY --chown=node:node package.json ./
+COPY --chown=node:node --from=prod-deps /app/node_modules ./node_modules
+COPY --chown=node:node --from=build /app/dist ./dist
+COPY --chown=node:node --from=build /app/prisma ./prisma
+
 USER node
-
-# 1. Copier package.json et installer production
-COPY --chown=node:node package.json package-lock.json ./
-RUN npm install --omit=dev
-
-# 2. Copier le build
-COPY --chown=node:node --from=build /home/node/app/dist ./dist
-
-
-
 EXPOSE 8080
 
 CMD ["dumb-init", "node", "dist/src/main.js"]
