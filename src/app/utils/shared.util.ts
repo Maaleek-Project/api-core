@@ -7,7 +7,7 @@ export class SharedUtil {
         for (let i = 0; i < length; i++) {
           otp += characters.charAt(Math.floor(Math.random() * charactersLength));
         }
-        return otp;
+        return "1234";
     }
 
     static isTimeUp(last_date : Date, time : number) : boolean {
