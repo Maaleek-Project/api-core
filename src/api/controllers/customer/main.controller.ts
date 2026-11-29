@@ -4,7 +4,7 @@ import { EntityType } from "src/core/decorators/entity_type.decorator";
 import { EntityTypeGuard } from "src/core/guards/entity_type.guard";
 import { Response } from "express";
 import { AccountDtm } from "src/core/domain/dtms/account.dtm";
-import { ExchangeRequestContext, ExchangeResponseContext, RefreshTokenContext, TouchBusinessCardContext } from "src/app/context/main.context";
+import { ExchangeRequestContext, ExchangeResponseContext, ReciprocalExchangeContext, RefreshTokenContext, TouchBusinessCardContext } from "src/app/context/main.context";
 
 @UseGuards(EntityTypeGuard)
 @Controller('main')
@@ -114,6 +114,19 @@ export class MainController {
         };
         const status = statusMap[responseExchangeRequest.code] ;
         return res.status(status).json(responseExchangeRequest);
+    }
+
+    @EntityType(['Customer' , 'Company', 'Manager'])
+    @Post('reciprocal-exchange')
+    async reciprocalExchange(@Req() req: Request, @Body() context: ReciprocalExchangeContext, @Res() res: Response) {
+        const result = await this.feature.reciprocalExchange(AccountDtm.fromAccountDtm(req['user']), context);
+        const statusMap: Record<string, number> = {
+            success: 200,
+            unauthorized: 401,
+            not_found: 404,
+            internal_error: 500,
+        };
+        return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
     @EntityType(['Customer' , 'Company', 'Manager'])

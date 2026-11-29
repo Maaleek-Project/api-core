@@ -27,6 +27,12 @@ export class ExchangeResponseContext {
     document_id : string;
 }
 
+/** Après avoir accepté une demande : récupérer en retour la carte du demandeur. */
+export class ReciprocalExchangeContext {
+    @IsNotEmpty({ message: 'Exchange id is required .' })
+    exchange_id : string;
+}
+
 export class TouchBusinessCardContext {
     @IsNotEmpty({ message: 'Card owner account id is required .' })
     card_owner_account_id : string;

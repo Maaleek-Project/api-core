@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ExchangeRequestStatus, NotificationType } from "@prisma/client";
-import { ExchangeRequestContext, ExchangeResponseContext, RefreshTokenContext, TouchBusinessCardContext } from "src/app/context/main.context";
+import { ExchangeRequestContext, ExchangeResponseContext, ReciprocalExchangeContext, RefreshTokenContext, TouchBusinessCardContext } from "src/app/context/main.context";
 import { AccountRepo } from "src/app/repo/account_repo";
 import { BusinessCardRepo } from "src/app/repo/business_card_repo";
 import { ExchangeRequestRepo } from "src/app/repo/exchange_request_repo";
@@ -213,6 +213,86 @@ export class MainFeature {
 
         } catch (e) {
             console.log(e)
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
+    }
+
+    /**
+     * Échange réciproque : A vient d'accepter que B (qui a scanné son QR) reçoive
+     * sa carte. Si A souhaite aussi la carte de B, on crée directement la ligne
+     * inverse (sender = B, recipient = A) au statut ACCEPTED.
+     * Si A refuse, l'application n'appelle pas cette route : aucune ligne créée.
+     */
+    async reciprocalExchange(accountDtm: AccountDtm, context: ReciprocalExchangeContext): Promise<ApiResponse<String>> {
+        try {
+            const account: AccountModel | null = await this.accountRepo.findById(accountDtm.id);
+            if (account == null) {
+                return ApiResponseUtil.error('Session inactive', 'Désolé, votre session a expiré, merci de bien vouloir vous reconnecter et réessayer .', 'unauthorized');
+            }
+
+            // L'échange d'origine doit appartenir à l'utilisateur et avoir été accepté.
+            const original: ExchangeRequestModel | null = await this.exchangeRequestRepo.findById(context.exchange_id);
+            if (original == null || original.sender.id != account.id || original.status != ExchangeRequestStatus.ACCEPTED) {
+                return ApiResponseUtil.error('Échange invalide', 'Désolé, cet échange de carte est introuvable ou n\'a pas encore été accepté .', 'not_found');
+            }
+
+            const counterpart: AccountModel | null = await this.accountRepo.findById(original.recipient.id);
+            if (counterpart == null) {
+                return ApiResponseUtil.error('Compte inexistant', 'Désolé, le compte de cette personne semble ne plus exister .', 'not_found');
+            }
+
+            // Ligne inverse : la carte de B (sender) va vers A (recipient).
+            const existing: ExchangeRequestModel | null = await this.exchangeRequestRepo.findRequest(counterpart, account);
+            if (existing != null && existing.status == ExchangeRequestStatus.ACCEPTED) {
+                return ApiResponseUtil.ok("", 'Carte déjà reçue', 'Cette carte de visite fait déjà partie de votre réseau .');
+            }
+
+            const reciprocal: ExchangeRequestModel = {
+                id: existing?.id ?? uuidv4(),
+                sender: counterpart,
+                recipient: account,
+                status: ExchangeRequestStatus.ACCEPTED,
+            };
+
+            await this.prisma.$transaction(async (tx) => {
+                await this.exchangeRequestRepo.save(reciprocal, tx);
+                await this.notificationRepo.save({
+                    id: uuidv4(),
+                    account: counterpart,
+                    title: 'Échange de cartes 🤝',
+                    message: account.user.civility + ' ' + account.user.name + ' a également ajouté votre carte de visite à son réseau .',
+                    type: NotificationType.OTHER,
+                }, tx);
+            });
+
+            // Compteurs Firestore : même logique que l'acceptation classique.
+            const trackingReceiver = await this.firebaseService.get('business_card_trackings', account.document_id!);
+            if (trackingReceiver != null) {
+                await this.firebaseService.update('business_card_trackings', account.document_id!, {
+                    ...trackingReceiver,
+                    business_card_received: (trackingReceiver.business_card_received ?? 0) + 1,
+                });
+            }
+            const trackingOwner = await this.firebaseService.get('business_card_trackings', counterpart.document_id!);
+            if (trackingOwner != null) {
+                await this.firebaseService.update('business_card_trackings', counterpart.document_id!, {
+                    ...trackingOwner,
+                    business_card: (trackingOwner.business_card ?? 0) - 1,
+                });
+            }
+
+            if (counterpart.fcm_token) {
+                await this.firebaseService.toPush(
+                    counterpart.fcm_token,
+                    'Échange de cartes 🤝',
+                    account.user.civility + ' ' + account.user.name + ' a aussi ajouté votre carte à son réseau .',
+                );
+            }
+
+            return ApiResponseUtil.ok("", 'Carte ajoutée', 'La carte de visite a bien été ajoutée à votre réseau 🎉 .');
+
+        } catch (e) {
+            console.log(e);
             return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
         }
     }
