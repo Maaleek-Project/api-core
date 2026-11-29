@@ -108,6 +108,10 @@ export class SettingFeature {
             return ApiResponseUtil.ok(AccountDtm.fromAccountDtm(account),'Profil mis à jour', 'Vos informations de profil ont belle et bien été mis à jour . .')
 
         }catch(e){
+            console.log("***************************************************************************")
+            console.log("Erreur lors de la mise à jour des informations du client :", e);
+            console.log(e)
+            console.log("***************************************************************************")
             return ApiResponseUtil.error('Erreur interne','Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
         }
     }
