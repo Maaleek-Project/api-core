@@ -17,6 +17,9 @@ export interface CompanyModel {
     back_text_color? : string;
     front_background_color? : string;
     back_background_color? : string;
+    website? : string | null;
+    linkedin? : string | null;
+    card_design? : unknown;
     created_at? : Date;
     updated_at? : Date;
     locked? : boolean;

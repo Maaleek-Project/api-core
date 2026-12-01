@@ -121,6 +121,9 @@ export class CompanyRepo implements ICompanyRepo {
             back_background_color: company.back_background_color,
             slogan: company.slogan,
             logo: company.logo,
+            website: company.website ?? null,
+            linkedin: company.linkedin ?? null,
+            card_design: company.card_design ?? undefined,
             locked: company.locked,
         };
     }
@@ -141,6 +144,9 @@ export class CompanyRepo implements ICompanyRepo {
             back_background_color: company.back_background_color,
             slogan: company.slogan,
             logo: company.logo,
+            website: company.website,
+            linkedin: company.linkedin,
+            card_design: company.card_design,
             locked: company.locked,
             advertising: company.advertising,
             worker: company.worker,

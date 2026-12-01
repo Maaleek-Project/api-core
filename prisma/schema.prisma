@@ -265,6 +265,10 @@ model Company{
   back_text_color String @default("0xff000000")
   front_background_color String @default("0xffffffff")
   back_background_color String @default("0xfff5f5f5")
+  website    String?
+  linkedin   String?
+  /// Design de la carte (gabarit, accent, typo, papier, logo, pub 5 s) — cf. core/domain/card/card_design.ts
+  card_design Json?
 
   locked     Boolean  @default(false)
 

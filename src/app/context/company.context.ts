@@ -1,4 +1,8 @@
-import { IsString, IsNotEmpty, IsIn } from 'class-validator';
+import { IsString, IsNotEmpty, IsIn, IsOptional, MaxLength, Matches, IsInt, Min, Max, IsBoolean } from 'class-validator';
+import { CARD_FONTS, CARD_PAPERS, CARD_TEMPLATES, LOGO_ANIMATIONS, LOGO_ICONS, LOGO_SCALE_MAX, LOGO_SCALE_MIN } from '../../core/domain/card/card_design';
+
+/** #RRGGBB ou 0xAARRGGBB */
+const COLOR_PATTERN = /^(#[0-9a-fA-F]{6}|0x[0-9a-fA-F]{8})$/;
 
 export class CreateCompanyContext {
 
@@ -86,4 +90,76 @@ export class UpdateCompanyAuthPasswordContext {
 
     @IsNotEmpty({ message: 'Confirm new password is required .' })
     confirm_new_password : string;
+}
+
+/**
+ * Éditeur de carte de visite (espace business) : identité de l'entreprise +
+ * charte + papier/logo + pub 5 s, enregistrés en une fois.
+ */
+export class UpdateCardDesignContext {
+    @IsNotEmpty({ message: 'Company name is required .' })
+    @IsString()
+    @MaxLength(80)
+    company_name : string;
+
+    @IsNotEmpty({ message: 'Slogan is required .' })
+    @IsString()
+    @MaxLength(120)
+    slogan : string;
+
+    @IsNotEmpty({ message: 'Company address is required .' })
+    @IsString()
+    @MaxLength(160)
+    company_address : string;
+
+    @IsOptional() @IsString() @MaxLength(255)
+    website? : string;
+
+    @IsOptional() @IsString() @MaxLength(255)
+    linkedin? : string;
+
+    @IsIn(CARD_TEMPLATES as unknown as string[], { message: 'Unknown card template .' })
+    template : string;
+
+    @Matches(COLOR_PATTERN, { message: 'Invalid primary color .' })
+    primary_color : string;
+
+    @Matches(COLOR_PATTERN, { message: 'Invalid accent color .' })
+    accent_color : string;
+
+    @Matches(COLOR_PATTERN, { message: 'Invalid background color .' })
+    background_color : string;
+
+    @Matches(COLOR_PATTERN, { message: 'Invalid text color .' })
+    text_color : string;
+
+    @IsIn(CARD_FONTS as unknown as string[], { message: 'Unknown font .' })
+    font : string;
+
+    @IsIn(CARD_PAPERS as unknown as string[], { message: 'Unknown paper .' })
+    paper : string;
+
+    @IsIn(LOGO_ICONS as unknown as string[], { message: 'Unknown logo icon .' })
+    logo_icon : string;
+
+    @IsInt() @Min(LOGO_SCALE_MIN) @Max(LOGO_SCALE_MAX)
+    logo_scale : number;
+
+    @IsIn(LOGO_ANIMATIONS as unknown as string[], { message: 'Unknown logo animation .' })
+    logo_animation : string;
+
+    @IsBoolean()
+    promo_enabled : boolean;
+
+    @IsOptional() @IsString() @MaxLength(60)
+    promo_title? : string;
+
+    @IsOptional() @IsString() @MaxLength(160)
+    promo_message? : string;
+
+    @IsOptional() @IsString() @MaxLength(30)
+    promo_cta_label? : string;
+
+    @IsOptional() @IsString() @MaxLength(255)
+    promo_cta_url? : string;
 }

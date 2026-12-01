@@ -3,7 +3,7 @@ import { SettingFeature } from "src/app/features/manager/setting.feature";
 import { EntityTypeGuard } from "src/core/guards/entity_type.guard";
 import { Response } from "express";
 import { EntityType } from "src/core/decorators/entity_type.decorator";
-import { UpdateCompanyAuthPasswordContext, UpdateCompanyBasicInfoContext, UpdateCompanyBusinessCardContext, UpdateManagerInfoContext } from "src/app/context/company.context";
+import { UpdateCompanyAuthPasswordContext, UpdateCompanyBasicInfoContext, UpdateCompanyBusinessCardContext, UpdateManagerInfoContext, UpdateCardDesignContext } from "src/app/context/company.context";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { editFileName, imageFileFilter } from "src/validators/file.validator";
 import { diskStorage } from "multer";
@@ -43,6 +43,19 @@ export class SettingController {
         };
         const status = statusMap[listing.code] ;
         return res.status(status).json(listing);
+    }
+
+    @EntityType(['Company'])
+    @Put('update-card-design')
+    async updateCardDesign(@Body() context : UpdateCardDesignContext, @Req() req: Request, @Res() res: Response) {
+        const account = req['user']
+        const result = await this.feature.updateCardDesign(account, context);
+        const statusMap: Record<string, number> = {
+            success: 200,
+            not_found: 404,
+            internal_error: 500,
+        };
+        return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
      @UseInterceptors(
