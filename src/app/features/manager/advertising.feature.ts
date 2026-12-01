@@ -1,3 +1,4 @@
+import { dailySeries } from "src/core/domain/insights/insights.util";
 import { storyExpiry } from "src/core/domain/advertising/advertising.policy";
 import { Injectable } from "@nestjs/common";
 import { CompanyRepo } from "src/app/repo/company_repo";
@@ -106,6 +107,18 @@ export class AdvertisingFeature {
         }
     }
 
+    /**
+     * Publicité appartenant à l'entreprise connectée, sinon `null`.
+     * Empêche une entreprise d'agir sur les publicités d'une autre.
+     */
+    private async ownedAdvertising(id: string, accountDtm: AccountDtm) {
+        const company = await this.companyRepo.findByAccount(accountDtm.id);
+        if (company == null) return null;
+        const advertising = await this.advertisingRepo.findById(id);
+        if (advertising == null || advertising.company.id !== company.id) return null;
+        return advertising;
+    }
+
     async listingAdvertisings(accountDtm: AccountDtm): Promise<ApiResponse<AdvertisingDtm[]>> {
         try {
             const company = await this.companyRepo.findByAccount(accountDtm.id);
@@ -115,38 +128,86 @@ export class AdvertisingFeature {
             }
 
             const advertisings = await this.advertisingRepo.findByCompanyId(company.id);
-            return ApiResponseUtil.ok(advertisings.map(AdvertisingDtm.fromAdvertisingDtm), '', 'Liste des publicités récupérée 🎉 .');
+            const stats = await this.advertisingViewRepo.statsByAdvertisings(advertisings.map(a => a.id));
+            const list = advertisings
+                .sort((a, b) => (b.created_at?.getTime() ?? 0) - (a.created_at?.getTime() ?? 0))
+                .map(a => AdvertisingDtm.withStats(a, stats.get(a.id)));
+            return ApiResponseUtil.ok(list, '', 'Liste des publicités récupérée 🎉 .');
         } catch (e) {
             return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
         }
     }
 
-    async toogleAdvertising(id : string) : Promise<ApiResponse<AdvertisingDtm>>  {
+    async detailAdvertising(id: string, accountDtm: AccountDtm): Promise<ApiResponse<AdvertisingDtm>> {
         try {
-            const advertising = await this.advertisingRepo.findById(id);
+            const advertising = await this.ownedAdvertising(id, accountDtm);
+            if (!advertising) return ApiResponseUtil.error('', 'Publicité introuvable .', 'not_found');
+            const stats = await this.advertisingViewRepo.statsByAdvertisings([id]);
+            return ApiResponseUtil.ok(AdvertisingDtm.withStats(advertising, stats.get(id)), '', 'Publicité récupérée .');
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
+    }
+
+    /** Statistiques d'une publicité : vues, vues uniques, vues par jour, spectateurs. */
+    async statsAdvertising(id: string, accountDtm: AccountDtm, days = 14) {
+        try {
+            const advertising = await this.ownedAdvertising(id, accountDtm);
+            if (!advertising) return ApiResponseUtil.error('', 'Publicité introuvable .', 'not_found');
+
+            const since = new Date();
+            since.setUTCHours(0, 0, 0, 0);
+            since.setUTCDate(since.getUTCDate() - (days - 1));
+
+            const [stats, dates, viewers] = await Promise.all([
+                this.advertisingViewRepo.statsByAdvertisings([id]),
+                this.advertisingViewRepo.viewDates([id], since),
+                this.advertisingViewRepo.topViewers(id),
+            ]);
+
+            return ApiResponseUtil.ok({
+                ad_id: id,
+                views: stats.get(id)?.views ?? 0,
+                unique_views: stats.get(id)?.unique ?? 0,
+                views_per_day: dailySeries(dates, since, days),
+                viewers,
+            }, '', 'Statistiques récupérées .');
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
+    }
+
+    async toogleAdvertising(id : string, accountDtm: AccountDtm) : Promise<ApiResponse<AdvertisingDtm>>  {
+        try {
+            const advertising = await this.ownedAdvertising(id, accountDtm);
             if(!advertising){
                 return ApiResponseUtil.error('', 'Advertising not found .', 'not_found');
+            }
+            if (advertising.is_deleted) {
+                return ApiResponseUtil.error('', 'Une publicité supprimée ne peut pas être réactivée .', 'not_found');
             }
             advertising.is_active = !advertising.is_active;
             // Réactiver une story la republie pour une nouvelle période de 24 h.
             if (advertising.is_active) advertising.expires_at = storyExpiry();
-            await this.advertisingRepo.save(advertising);
-            return ApiResponseUtil.ok(AdvertisingDtm.fromAdvertisingDtm(advertising), '', 'Advertising updated .');
+            const saved = await this.advertisingRepo.save(advertising);
+            const stats = await this.advertisingViewRepo.statsByAdvertisings([id]);
+            return ApiResponseUtil.ok(AdvertisingDtm.withStats(saved, stats.get(id)), '', 'Advertising updated .');
         } catch (e) {
             return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
         }
     }
 
-    async deleteAdvertising(id : string) : Promise<ApiResponse<AdvertisingDtm>>  {
+    async deleteAdvertising(id : string, accountDtm: AccountDtm) : Promise<ApiResponse<AdvertisingDtm>>  {
         try {
-            const advertising = await this.advertisingRepo.findById(id);
+            const advertising = await this.ownedAdvertising(id, accountDtm);
             if(!advertising){
                 return ApiResponseUtil.error('', 'Advertising not found .', 'not_found');
             }
             advertising.is_deleted = true;
             advertising.is_active = false;
-            await this.advertisingRepo.save(advertising);
-            return ApiResponseUtil.ok(AdvertisingDtm.fromAdvertisingDtm(advertising), '', 'Advertising deleted .');
+            const saved = await this.advertisingRepo.save(advertising);
+            const stats = await this.advertisingViewRepo.statsByAdvertisings([id]);
+            return ApiResponseUtil.ok(AdvertisingDtm.withStats(saved, stats.get(id)), '', 'Advertising deleted .');
         } catch (e) {
             return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
         }

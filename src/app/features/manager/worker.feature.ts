@@ -112,13 +112,17 @@ export class WorkerFeature {
                     return ApiResponseUtil.error('', 'Business card not found .', 'not_found');
                 }
 
-                const find_worker: WorkerModel | null = await this.workerRepo.findWorker(account.id);
+                const active = await this.workerRepo.findActiveByAccount(account.id);
 
-                if (find_worker != null) {
+                if (active != null) {
                     return ApiResponseUtil.error('', 'This worker is already registered .', 'conflict');
                 }
 
-                const to_save: WorkerModel = { id: uuidv4(), account, company };
+                // Ancien employé de cette entreprise : on le réintègre (une seule fiche par entreprise).
+                const former = await this.workerRepo.findByAccountAndCompany(account.id, company.id);
+                const to_save: WorkerModel = former != null
+                    ? { ...former, state: 'in_office' }
+                    : { id: uuidv4(), account, company };
 
                 const worker = await this.prisma.$transaction(async (tx) => {
                     const savedWorker = await this.workerRepo.save(to_save, tx);
@@ -153,7 +157,8 @@ export class WorkerFeature {
                 return ApiResponseUtil.error('', 'Account not found .', 'not_found');
             }
 
-            const worker = await this.workerRepo.findWorker(account.id);
+            // Seul un emploi en cours empêche l'ajout (un ex-employé peut rejoindre une autre entreprise).
+            const worker = await this.workerRepo.findActiveByAccount(account.id);
 
             if (worker != null) {
                 return ApiResponseUtil.error('', 'This worker is already registered .', 'conflict');
@@ -178,19 +183,100 @@ export class WorkerFeature {
         return ApiResponseUtil.ok(workers.map(worker => WorkerDtm.fromWorkerDtm(worker)), '', 'Workers listed 🎉 .');
     }
 
-    async removeWorker(worker_id: string): Promise<ApiResponse<WorkerDtm>> {
-        try {
-            const worker = await this.workerRepo.findById(worker_id);
+    /** Employé appartenant à l'entreprise connectée, sinon `null`. */
+    private async ownedWorker(id: string, accountDtm: AccountDtm) {
+        const company = await this.companyRepo.findByAccount(accountDtm.id);
+        if (company == null) return null;
+        const worker = await this.workerRepo.findById(id);
+        if (worker == null || worker.company.id !== company.id) return null;
+        return { worker, company };
+    }
 
-            if (worker == null) {
+    /** Rattache (ou détache) la carte de visite de l'employé à l'entreprise. */
+    private async linkCard(worker: WorkerModel, company: CompanyModel | null, tx?: any): Promise<void> {
+        const card = await this.businessCardRepo.findByUserId(worker.account.user.id);
+        if (card == null) return;
+        if (company == null) {
+            // On ne détache que si la carte affiche encore CETTE entreprise.
+            if (card.company?.id !== worker.company.id) return;
+            card.company = undefined;
+        } else {
+            card.company = company;
+        }
+        await this.businessCardRepo.save(card, tx);
+    }
+
+    async removeWorker(worker_id: string, accountDtm: AccountDtm): Promise<ApiResponse<WorkerDtm>> {
+        try {
+            const owned = await this.ownedWorker(worker_id, accountDtm);
+            if (owned == null) {
                 return ApiResponseUtil.error('', 'Worker not found .', 'not_found');
             }
-            
+            const { worker } = owned;
             worker.state = 'out_of_service';
-            await this.workerRepo.save(worker);
-            return ApiResponseUtil.ok(WorkerDtm.fromWorkerDtm(worker), '', 'Worker removed 🎉 .');
+
+            const saved = await this.prisma.$transaction(async (tx) => {
+                const s = await this.workerRepo.save(worker, tx);
+                await this.linkCard(worker, null, tx);
+                return s;
+            }, { timeout: 20000 });
+
+            return ApiResponseUtil.ok(WorkerDtm.fromWorkerDtm(saved), '', 'Worker removed 🎉 .');
         } catch (e) {
             return ApiResponseUtil.error('', "Failed to remove worker .", "internal_error");
+        }
+    }
+
+    /** Réintègre un ex-employé (s'il n'est pas en poste ailleurs entre-temps). */
+    async reintegrateWorker(worker_id: string, accountDtm: AccountDtm): Promise<ApiResponse<WorkerDtm>> {
+        try {
+            const owned = await this.ownedWorker(worker_id, accountDtm);
+            if (owned == null) {
+                return ApiResponseUtil.error('', 'Worker not found .', 'not_found');
+            }
+            const { worker, company } = owned;
+            if (worker.state === 'in_office') {
+                return ApiResponseUtil.error('', 'Cet employé est déjà en poste .', 'conflict');
+            }
+            const elsewhere = await this.workerRepo.findActiveByAccount(worker.account.id, worker.id);
+            if (elsewhere != null) {
+                return ApiResponseUtil.error('Réintégration impossible', 'Cette personne travaille actuellement dans une autre entreprise .', 'conflict');
+            }
+
+            worker.state = 'in_office';
+            const saved = await this.prisma.$transaction(async (tx) => {
+                const s = await this.workerRepo.save(worker, tx);
+                await this.linkCard(worker, company, tx);
+                return s;
+            }, { timeout: 20000 });
+
+            if (worker.account.fcm_token) {
+                await this.firebaseService.toPush(worker.account.fcm_token, 'Bon retour 🎉', `Vous avez été réintégré dans l'entreprise ${company.name}.`);
+            }
+            return ApiResponseUtil.ok(WorkerDtm.fromWorkerDtm(saved), '', 'Worker reintegrated 🎉 .');
+        } catch (e) {
+            return ApiResponseUtil.error('', "Failed to reintegrate worker .", "internal_error");
+        }
+    }
+
+    /** Fiche détaillée, avec l'historique dans les autres entreprises. */
+    async detailWorker(worker_id: string, accountDtm: AccountDtm): Promise<ApiResponse<WorkerDtm>> {
+        try {
+            const owned = await this.ownedWorker(worker_id, accountDtm);
+            if (owned == null) {
+                return ApiResponseUtil.error('', 'Worker not found .', 'not_found');
+            }
+            const dtm = WorkerDtm.fromWorkerDtm(owned.worker);
+            const history = await this.workerRepo.findHistory(owned.worker.account.id, owned.company.id);
+            dtm.previous_companies = history.map(h => ({
+                company_id: h.company_id,
+                company_name: h.company.name,
+                from: h.created_at,
+                to: h.state === 'out_of_service' ? h.updated_at : null,
+            }));
+            return ApiResponseUtil.ok(dtm, '', 'Worker detail 🎉 .');
+        } catch (e) {
+            return ApiResponseUtil.error('', "Failed to load worker .", "internal_error");
         }
     }
 }

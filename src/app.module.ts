@@ -15,6 +15,7 @@ import { UserController } from './api/controllers/customer/user.controller';
 import { MainController } from './api/controllers/customer/main.controller';
 import { SettingController } from './api/controllers/corporation/setting.controller';
 import { AdvertisingController } from './api/controllers/corporation/advertising.controller';
+import { DashboardController } from './api/controllers/corporation/dashboard.controller';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ export class AppModule {
         UserController,
         MainController,
         AdvertisingController,
+        DashboardController,
       );
   }
 }

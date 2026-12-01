@@ -59,7 +59,7 @@ export class AdvertisingController {
     @Put('toogle-advertising/:id')
     async toogleAdvertising(@Req() req: Request, @Res() res: Response, @Param('id') id : string) {
         const account = req['user'] 
-        const advertising = await this.feature.toogleAdvertising(id);
+        const advertising = await this.feature.toogleAdvertising(id, account);
         const statusMap: Record<string, number> = {
             success: 200,
             not_found: 404,
@@ -73,7 +73,7 @@ export class AdvertisingController {
     @Delete('delete-advertising/:id')
     async deleteAdvertising(@Req() req: Request, @Res() res: Response, @Param('id') id : string) {
         const account = req['user']
-        const advertising = await this.feature.deleteAdvertising(id);
+        const advertising = await this.feature.deleteAdvertising(id, account);
         const statusMap: Record<string, number> = {
             success: 200,
             not_found: 404,
@@ -81,6 +81,20 @@ export class AdvertisingController {
         };
         const status = statusMap[advertising.code] || 500;
         return res.status(status).json(advertising);
+    }
+
+    @EntityType(['Company'])
+    @Get('detail/:id')
+    async detailAdvertising(@Req() req: Request, @Res() res: Response, @Param('id') id: string) {
+        const result = await this.feature.detailAdvertising(id, req['user']);
+        return res.status(result.code === 'success' ? 200 : result.code === 'not_found' ? 404 : 500).json(result);
+    }
+
+    @EntityType(['Company'])
+    @Get('stats/:id')
+    async statsAdvertising(@Req() req: Request, @Res() res: Response, @Param('id') id: string) {
+        const result = await this.feature.statsAdvertising(id, req['user']);
+        return res.status(result.code === 'success' ? 200 : result.code === 'not_found' ? 404 : 500).json(result);
     }
 
     @EntityType(['Customer', 'Company', 'Manager'])

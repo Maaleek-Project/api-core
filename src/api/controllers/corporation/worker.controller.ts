@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, Res, UseGuards } from "@nestjs/common";
 import { CreateWorkerContext, SearchWorkerContext } from "src/app/context/worker.context";
 import { WorkerFeature } from "src/app/features/manager/worker.feature";
 import { Response } from "express";
@@ -77,7 +77,7 @@ export class WorkerController {
     @Delete('remove-worker/:id')
     async removeWorker(@Req() req: Request, @Res() res: Response, @Param('id') id : string) {
         const account = req['user'] 
-        const worker = await this.feature.removeWorker(id);
+        const worker = await this.feature.removeWorker(id, account);
         const statusMap: Record<string, number> = {
             success: 200,
             not_found: 404,
@@ -87,4 +87,19 @@ export class WorkerController {
         return res.status(status).json(worker);
     }
 
+    @EntityType(['Company'])
+    @Put('reintegrate-worker/:id')
+    async reintegrateWorker(@Req() req: Request, @Res() res: Response, @Param('id') id : string) {
+        const worker = await this.feature.reintegrateWorker(id, req['user']);
+        const statusMap: Record<string, number> = { success: 200, not_found: 404, conflict: 409, internal_error: 500 };
+        return res.status(statusMap[worker.code] ?? 500).json(worker);
+    }
+
+    @EntityType(['Company'])
+    @Get('detail/:id')
+    async detailWorker(@Req() req: Request, @Res() res: Response, @Param('id') id : string) {
+        const worker = await this.feature.detailWorker(id, req['user']);
+        const statusMap: Record<string, number> = { success: 200, not_found: 404, internal_error: 500 };
+        return res.status(statusMap[worker.code] ?? 500).json(worker);
+    }
 }

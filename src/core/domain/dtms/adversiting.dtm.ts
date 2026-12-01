@@ -12,6 +12,11 @@ export class AdvertisingDtm {
     is_viewed? : boolean;
     /** Fin de diffusion de la story. */
     expires_at? : Date | null;
+    created_at? : Date;
+    updated_at? : Date;
+    /** Statistiques (espace entreprise). */
+    views? : number;
+    unique_views? : number;
 
     constructor(id: string, title: string, type : string, description: string, link: string, is_active: boolean, is_deleted: boolean) {
         this.id = id;
@@ -26,6 +31,15 @@ export class AdvertisingDtm {
     static fromAdvertisingDtm(advertising: AdvertisingModel): AdvertisingDtm {
         const dtm = new AdvertisingDtm(advertising.id, advertising.title, advertising.type, advertising.description, advertising.link ?? '', advertising.is_active!, advertising.is_deleted!);
         dtm.expires_at = advertising.expires_at ?? null;
+        dtm.created_at = advertising.created_at;
+        dtm.updated_at = advertising.updated_at;
+        return dtm;
+    }
+
+    static withStats(advertising: AdvertisingModel, stats?: { views: number; unique: number }): AdvertisingDtm {
+        const dtm = AdvertisingDtm.fromAdvertisingDtm(advertising);
+        dtm.views = stats?.views ?? 0;
+        dtm.unique_views = stats?.unique ?? 0;
         return dtm;
     }
 }

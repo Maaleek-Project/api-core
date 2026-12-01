@@ -1,3 +1,6 @@
+import { DashboardController } from "./dashboard.controller";
+import { DashboardRepo } from "src/app/repo/dashboard_repo";
+import { DashboardFeature } from "src/app/features/manager/dashboard.feature";
 import { AdvertisingJobs } from "src/app/jobs/advertising.jobs";
 import { JobLockService } from "src/core/services/job_lock.service";
 import { Module } from "@nestjs/common";
@@ -22,7 +25,7 @@ import { BusinessCardRepo } from "src/app/repo/business_card_repo"
 
 @Module({
     imports: [],
-    controllers: [WorkerController, SettingController, AdvertisingController],
+    controllers: [WorkerController, SettingController, AdvertisingController, DashboardController],
     providers: [
         AccountRepo,
         UserRepo,
@@ -40,6 +43,8 @@ import { BusinessCardRepo } from "src/app/repo/business_card_repo"
         AdvertisingViewRepo,
         BusinessCardRepo,
         AdvertisingJobs,
+        DashboardRepo,
+        DashboardFeature,
         JobLockService,
     ],
 

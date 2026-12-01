@@ -12,6 +12,12 @@ export class WorkerDtm {
     country: string;
     job_name : string ;
     company_name : string ;
+    /** Entrée dans l'entreprise. */
+    joined_at? : Date;
+    /** Sortie (si ex-employé). */
+    left_at? : Date | null;
+    /** Entreprises précédentes (fiche détaillée uniquement). */
+    previous_companies? : { company_id: string; company_name: string; from: Date; to: Date | null }[];
 
     constructor(id : string, civility : string , name : string , surname : string, 
         date : Date, number : string , email : string , status : string, country : string ,
@@ -30,6 +36,13 @@ export class WorkerDtm {
     }
 
     static fromWorkerDtm(worker : WorkerModel) : WorkerDtm {
+        const dtm = WorkerDtm.base(worker);
+        dtm.joined_at = worker.created_at;
+        dtm.left_at = worker.state === 'out_of_service' ? worker.updated_at ?? null : null;
+        return dtm;
+    }
+
+    private static base(worker : WorkerModel) : WorkerDtm {
         return new WorkerDtm(
             worker.id, 
             worker.account.user.civility, 
@@ -40,7 +53,7 @@ export class WorkerDtm {
             worker.account.user.email!, 
             worker.state!, 
             worker.account.country.alias,
-            worker.account.user.businessCard![0].job,
+            worker.account.user.businessCard?.[0]?.job ?? '',
             worker.company.name
         );
     }
