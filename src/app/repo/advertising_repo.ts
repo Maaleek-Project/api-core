@@ -51,7 +51,9 @@ export class AdvertisingRepo implements IAdvertisingRepo {
 
     async findAll(): Promise<AdvertisingModel[]> {
         const advertisings = await this.prisma.advertising.findMany({
-            where: { is_deleted: false, is_active: true },
+            // Seules les stories encore dans leur fenêtre de 24 h sont diffusées :
+            // elles disparaissent à l'heure exacte, sans attendre la tâche planifiée.
+            where: { is_deleted: false, is_active: true, expires_at: { gt: new Date() } },
             include: ADVERTISING_INCLUDE,
             orderBy: { created_at: 'desc' },
         });
@@ -77,7 +79,8 @@ export class AdvertisingRepo implements IAdvertisingRepo {
             description: advertising.description,
             link: advertising.link ?? null,
             is_active: advertising.is_active,
-            is_deleted: advertising.is_deleted
+            is_deleted: advertising.is_deleted,
+            expires_at: advertising.expires_at,
         };
     }
 
@@ -111,7 +114,20 @@ export class AdvertisingRepo implements IAdvertisingRepo {
             created_at: advertising.created_at,
             updated_at: advertising.updated_at,
             is_active: advertising.is_active,
-            is_deleted: advertising.is_deleted
+            is_deleted: advertising.is_deleted,
+            expires_at: advertising.expires_at,
         };
+    }
+
+    /**
+     * Désactive les stories dont la durée de diffusion est écoulée.
+     * Une seule requête, idempotente. Renvoie le nombre de stories désactivées.
+     */
+    async deactivateExpired(now: Date = new Date()): Promise<number> {
+        const result = await this.prisma.advertising.updateMany({
+            where: { is_active: true, expires_at: { lte: now } },
+            data: { is_active: false },
+        });
+        return result.count;
     }
 }

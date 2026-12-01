@@ -1,3 +1,4 @@
+import { storyExpiry } from "src/core/domain/advertising/advertising.policy";
 import { Injectable } from "@nestjs/common";
 import { CompanyRepo } from "src/app/repo/company_repo";
 import { ApiResponse, ApiResponseUtil } from "src/app/utils/api-response.util";
@@ -90,6 +91,8 @@ export class AdvertisingFeature {
                 title: context.title,
                 description: context.description,
                 link,
+                is_active: true,
+                expires_at: storyExpiry(),
             };
 
             const advertising = await this.advertisingRepo.save(advertisingModel);
@@ -125,6 +128,8 @@ export class AdvertisingFeature {
                 return ApiResponseUtil.error('', 'Advertising not found .', 'not_found');
             }
             advertising.is_active = !advertising.is_active;
+            // Réactiver une story la republie pour une nouvelle période de 24 h.
+            if (advertising.is_active) advertising.expires_at = storyExpiry();
             await this.advertisingRepo.save(advertising);
             return ApiResponseUtil.ok(AdvertisingDtm.fromAdvertisingDtm(advertising), '', 'Advertising updated .');
         } catch (e) {

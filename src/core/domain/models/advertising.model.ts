@@ -10,6 +10,8 @@ export interface AdvertisingModel {
     is_active? : boolean;
     is_deleted? : boolean;
     link? : string;
+    /** Fin de diffusion (publication + 24 h). */
+    expires_at? : Date | null;
     created_at? : Date;
     updated_at? : Date;
 }

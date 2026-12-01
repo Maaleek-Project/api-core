@@ -1,3 +1,5 @@
+import { AdvertisingJobs } from "src/app/jobs/advertising.jobs";
+import { JobLockService } from "src/core/services/job_lock.service";
 import { Module } from "@nestjs/common";
 import { WorkerFeature } from "src/app/features/manager/worker.feature";
 import { WorkerController } from "./worker.controller";
@@ -36,7 +38,9 @@ import { BusinessCardRepo } from "src/app/repo/business_card_repo"
         AdvertisingFeature,
         AdvertisingRepo,
         AdvertisingViewRepo,
-        BusinessCardRepo
+        BusinessCardRepo,
+        AdvertisingJobs,
+        JobLockService,
     ],
 
 })

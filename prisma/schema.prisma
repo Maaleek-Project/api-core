@@ -424,6 +424,8 @@ model Advertising {
   is_active Boolean  @default(true)
   is_deleted Boolean  @default(false)
   link      String?
+  /// Fin de diffusion de la story (publication + 24 h). Au-delà, elle est désactivée.
+  expires_at DateTime?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -431,6 +433,7 @@ model Advertising {
   company Company @relation(fields: [company_id], references: [id], onDelete: Cascade)
   views   AdvertisingView[]
 
+  @@index([is_active, expires_at])
   @@map("advertisings")
 }
 
