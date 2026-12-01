@@ -4,6 +4,9 @@ import { EntityType } from "src/core/decorators/entity_type.decorator";
 import { EntityTypeGuard } from "src/core/guards/entity_type.guard";
 import { Response } from "express";
 import { AccountDtm } from "src/core/domain/dtms/account.dtm";
+import { GamificationFeature } from "src/app/features/shared/gamification.feature";
+import { RelationFeature } from "src/app/features/customer/relation.feature";
+import { InteractionContext, NotificationPreferencesContext, ReminderContext, UpdateRelationContext } from "src/app/context/relation.context";
 import { ExchangeRequestContext, ExchangeResponseContext, ReciprocalExchangeContext, RefreshTokenContext, TouchBusinessCardContext } from "src/app/context/main.context";
 
 @UseGuards(EntityTypeGuard)
@@ -11,7 +14,59 @@ import { ExchangeRequestContext, ExchangeResponseContext, ReciprocalExchangeCont
 export class MainController {
     constructor(
         private readonly feature : MainFeature,
+        private readonly gamification : GamificationFeature,
+        private readonly relations : RelationFeature,
     ) {}
+
+    private static send(res: Response, result: { code: string }) {
+        const statusMap: Record<string, number> = { success: 200, unauthorized: 401, not_found: 404, conflict: 409, internal_error: 500 };
+        return res.status(statusMap[result.code] ?? 500).json(result);
+    }
+
+    // ── Entretien des relations ──────────────────────────────────────────────
+    // `:contactUserId` = identifiant utilisateur du titulaire de la carte reçue.
+
+    @EntityType(['Customer' , 'Company', 'Manager'])
+    @Get('relations')
+    async relationsList(@Req() req: Request, @Res() res: Response) {
+        return MainController.send(res, await this.relations.list(AccountDtm.fromAccountDtm(req['user'])));
+    }
+
+    @EntityType(['Customer' , 'Company', 'Manager'])
+    @Put('relations/:contactUserId')
+    async relationUpdate(@Req() req: Request, @Param('contactUserId') contactUserId: string, @Body() context: UpdateRelationContext, @Res() res: Response) {
+        return MainController.send(res, await this.relations.update(AccountDtm.fromAccountDtm(req['user']), contactUserId, context));
+    }
+
+    @EntityType(['Customer' , 'Company', 'Manager'])
+    @Put('relations/:contactUserId/reminder')
+    async relationReminder(@Req() req: Request, @Param('contactUserId') contactUserId: string, @Body() context: ReminderContext, @Res() res: Response) {
+        return MainController.send(res, await this.relations.setReminder(AccountDtm.fromAccountDtm(req['user']), contactUserId, context));
+    }
+
+    @EntityType(['Customer' , 'Company', 'Manager'])
+    @Post('relations/:contactUserId/interaction')
+    async relationInteraction(@Req() req: Request, @Param('contactUserId') contactUserId: string, @Body() context: InteractionContext, @Res() res: Response) {
+        return MainController.send(res, await this.relations.interaction(AccountDtm.fromAccountDtm(req['user']), contactUserId, context));
+    }
+
+    @EntityType(['Customer' , 'Company', 'Manager'])
+    @Post('relations/:contactUserId/reply')
+    async relationReply(@Req() req: Request, @Param('contactUserId') contactUserId: string, @Res() res: Response) {
+        return MainController.send(res, await this.relations.confirmReply(AccountDtm.fromAccountDtm(req['user']), contactUserId));
+    }
+
+    @EntityType(['Customer' , 'Company', 'Manager'])
+    @Get('notification-preferences')
+    async notificationPreferences(@Req() req: Request, @Res() res: Response) {
+        return MainController.send(res, await this.relations.preferences(AccountDtm.fromAccountDtm(req['user'])));
+    }
+
+    @EntityType(['Customer' , 'Company', 'Manager'])
+    @Put('notification-preferences')
+    async updateNotificationPreferences(@Req() req: Request, @Body() context: NotificationPreferencesContext, @Res() res: Response) {
+        return MainController.send(res, await this.relations.updatePreferences(AccountDtm.fromAccountDtm(req['user']), context));
+    }
 
     @EntityType(['Customer' , 'Company', 'Manager'])
     @Get('user-notifications')
@@ -114,6 +169,18 @@ export class MainController {
         };
         const status = statusMap[responseExchangeRequest.code] ;
         return res.status(status).json(responseExchangeRequest);
+    }
+
+    /** Gamification : niveau, badges, missions de la semaine et série. */
+    @EntityType(['Customer' , 'Company', 'Manager'])
+    @Get('progress')
+    async progress(@Req() req: Request, @Res() res: Response) {
+        const result = await this.gamification.progress(req['user'].id);
+        const statusMap: Record<string, number> = {
+            success: 200,
+            internal_error: 500,
+        };
+        return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
     @EntityType(['Customer' , 'Company', 'Manager'])

@@ -1,5 +1,6 @@
 import { MiddlewareConsumer, Module, RequestMethod } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ResourceModule } from './api/controllers/resources/resource.module';
 import { AuthentificationModule } from './api/controllers/authentification/authentification.module';
 import { AuthMiddleware } from './api/middlewares/auth.middlewares';
@@ -21,6 +22,8 @@ import { AdvertisingController } from './api/controllers/corporation/advertising
       envFilePath : process.env.NODE_ENV === 'production' ? '.env' : '.env.development.local',
       isGlobal: true
     }),
+    // Tâches planifiées (relances, anniversaires, bilan hebdomadaire).
+    ScheduleModule.forRoot(),
     ResourceModule,
     AuthentificationModule,
     ManagementModule,

@@ -21,6 +21,7 @@ enum NotificationType {
   INVITATION
   OTHER
   REJECTED
+  ACHIEVEMENT
 }
 
 enum ExchangeRequestStatus {
@@ -49,6 +50,11 @@ model Account {
   register_in_app Boolean  @default(false)
   fcm_token  String   @unique
 
+  // Préférences de notifications (contrôlables par l'utilisateur).
+  notify_weekly_digest Boolean @default(true)
+  notify_reminders     Boolean @default(true)
+  notify_birthdays     Boolean @default(true)
+
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
@@ -69,6 +75,66 @@ model Account {
   Recipient ExchangeRequest[] @relation("recipient_relation")
   AdvertisingView AdvertisingView[]
   BusinessCardViews BusinessCardView[] @relation("viewer_relation")
+  GamificationEvents GamificationEvent[]
+  Badges AccountBadge[]
+  OwnedRelations ContactRelation[] @relation("relation_owner")
+  ContactOf      ContactRelation[] @relation("relation_contact")
+}
+
+/// Suivi d'une relation : propre à celui qui possède la carte (owner),
+/// jamais visible du contact.
+model ContactRelation {
+  id                  String    @id @default(uuid())
+  owner_id            String
+  contact_id          String
+  note                String?
+  context             String?
+  reminder_at         DateTime?
+  reminder_notified   Boolean   @default(false)
+  last_interaction_at DateTime?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  owner   Account @relation("relation_owner", fields: [owner_id], references: [id], onDelete: Cascade)
+  contact Account @relation("relation_contact", fields: [contact_id], references: [id], onDelete: Cascade)
+
+  @@unique([owner_id, contact_id])
+  @@index([reminder_at, reminder_notified])
+  @@map("contact_relations")
+}
+
+// ── Gamification ─────────────────────────────────────────────────────────────
+
+/// Journal des actions utiles (partage, réception, contact enregistré…).
+/// `dedupe_key` est unique : une même action n'est jamais comptée deux fois.
+model GamificationEvent {
+  id         String   @id @default(uuid())
+  account_id String
+  type       String
+  subject_id String?
+  source     String?
+  dedupe_key String   @unique
+
+  created_at DateTime @default(now())
+
+  account Account @relation(fields: [account_id], references: [id], onDelete: Cascade)
+
+  @@index([account_id, type, created_at])
+  @@map("gamification_events")
+}
+
+/// Badges débloqués (attribués côté serveur, une seule fois par compte).
+model AccountBadge {
+  id          String   @id @default(uuid())
+  account_id  String
+  code        String
+  unlocked_at DateTime @default(now())
+
+  account Account @relation(fields: [account_id], references: [id], onDelete: Cascade)
+
+  @@unique([account_id, code])
+  @@map("account_badges")
 }
 
 

@@ -1,4 +1,6 @@
 import { Injectable } from "@nestjs/common";
+import { GamificationFeature } from "src/app/features/shared/gamification.feature";
+import { GamificationEventType } from "src/core/domain/gamification/gamification.catalog";
 import { UpdateBusinessCardContext, UpdateCustomerContext, UpdatePasswordContext } from "src/app/context/setting.context";
 import { AccountRepo } from "src/app/repo/account_repo";
 import { BusinessCardRepo } from "src/app/repo/business_card_repo";
@@ -24,6 +26,7 @@ export class SettingFeature {
             private readonly authentificationService : AuthentificationService,
             private readonly r2Service: R2Service,
             private readonly firebaseService : FirebaseService,
+            private readonly gamification : GamificationFeature,
         ) {}
 
     async updatePassword(accountDtm : AccountDtm, updatePasswordContext : UpdatePasswordContext) : Promise<ApiResponse<String>> {
@@ -87,6 +90,12 @@ export class SettingFeature {
             user.civility = updateCustomerContext.civility
             user.name = updateCustomerContext.name
             user.surname = updateCustomerContext.surname
+            if (updateCustomerContext.birthdate !== undefined) {
+                // Stockée à midi UTC pour éviter tout décalage de jour.
+                user.birthdate = updateCustomerContext.birthdate === ''
+                    ? (null as unknown as Date) // null = effacement côté Prisma
+                    : new Date(`${updateCustomerContext.birthdate.slice(0, 10)}T12:00:00Z`)
+            }
 
             await this.userRepo.save(user)
 
@@ -166,6 +175,9 @@ export class SettingFeature {
                         })
                     }
                 }
+
+                // Gamification : badge « Identité » à la première configuration de la carte.
+                await this.gamification.track(account.id, GamificationEventType.PROFILE_CREATED, undefined, 'business_card');
 
                 return ApiResponseUtil.ok(BusinessCardDtm.fromBusinessCardDtm(userBusinessCard),'Carte configurée','Vos informations relatives à la carte de visite ont été mises à jour 🎉 .');
 

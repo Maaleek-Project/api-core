@@ -15,6 +15,12 @@ import { BusinessCardViewRepo } from "src/app/repo/business_card_view_repo";
 import { R2Service } from "src/core/services/r2.service";
 import { CompanyRepo } from "src/app/repo/company_repo";
 import { SubscriberRepo } from "src/app/repo/subscriber_repo";
+import { GamificationRepo } from "src/app/repo/gamification_repo";
+import { GamificationFeature } from "src/app/features/shared/gamification.feature";
+import { ContactRelationRepo } from "src/app/repo/contact_relation_repo";
+import { RelationFeature } from "src/app/features/customer/relation.feature";
+import { RelationshipJobs } from "src/app/jobs/relationship.jobs";
+import { JobLockService } from "src/core/services/job_lock.service";
 
 @Module({
     imports : [],
@@ -33,7 +39,13 @@ import { SubscriberRepo } from "src/app/repo/subscriber_repo";
         CompanyRepo,
         SubscriberRepo,
         R2Service,
-        FirebaseService
+        FirebaseService,
+        GamificationRepo,
+        GamificationFeature,
+        ContactRelationRepo,
+        RelationFeature,
+        RelationshipJobs,
+        JobLockService,
     ]
 })
 export class UserModule {}

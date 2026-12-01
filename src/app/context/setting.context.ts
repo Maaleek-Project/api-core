@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional } from 'class-validator';
+import { IsDateString, IsNotEmpty, IsOptional, ValidateIf } from 'class-validator';
 
 export  class UpdateCustomerContext {
 
@@ -10,6 +10,12 @@ export  class UpdateCustomerContext {
 
     @IsNotEmpty({ message: 'Civility is required .' })
     civility : string;
+
+    /** Date d'anniversaire (YYYY-MM-DD). Chaîne vide = effacer. Absent = inchangé. */
+    @IsOptional()
+    @ValidateIf((_, v) => v !== '')
+    @IsDateString({}, { message: 'Birthdate is invalid .' })
+    birthdate? : string;
 
 }
 

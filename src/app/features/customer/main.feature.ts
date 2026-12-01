@@ -1,4 +1,6 @@
 import { Injectable } from "@nestjs/common";
+import { GamificationFeature } from "src/app/features/shared/gamification.feature";
+import { GamificationEventType } from "src/core/domain/gamification/gamification.catalog";
 import { ExchangeRequestStatus, NotificationType } from "@prisma/client";
 import { ExchangeRequestContext, ExchangeResponseContext, ReciprocalExchangeContext, RefreshTokenContext, TouchBusinessCardContext } from "src/app/context/main.context";
 import { AccountRepo } from "src/app/repo/account_repo";
@@ -35,7 +37,14 @@ export class MainFeature {
         private readonly companyRepo: CompanyRepo,
         private readonly subscriberRepo: SubscriberRepo,
         private readonly businessCardViewRepo: BusinessCardViewRepo,
+        private readonly gamification: GamificationFeature,
     ) {}
+
+    /** Prénom d'usage pour les messages (« [Prénom] » des notifications). */
+    private static firstName(account: AccountModel): string {
+        const first = (account.user.surname ?? '').trim().split(/\s+/)[0];
+        return first || account.user.name;
+    }
 
     async userNotifications(account: AccountDtm): Promise<ApiResponse<NotificationDtm[]>> {
         const notifications = await this.notificationRepo.findByAccount(account.id);
@@ -179,9 +188,9 @@ export class MainFeature {
                 await this.notificationRepo.save({
                     id: uuidv4(),
                     account: recipient,
-                    title: context.response ? 'Reception de Carte acceptée 👏' : 'Reception de Carte refusée 😔',
+                    title: context.response ? '🤝 Connexion confirmée !' : 'Reception de Carte refusée 😔',
                     message: context.response
-                        ? 'Bonne nouvelle !! vous venez de recevoir une carte de visite de la part de ' + account.user.civility + ' ' + account.user.name + ' 🎉 .'
+                        ? MainFeature.firstName(account) + ' fait maintenant partie de votre réseau. Gardez le lien !'
                         : 'Désolé, une demande d\'accès à une carte de visite vous a été refusée par ' + account.user.civility + ' ' + account.user.name,
                     type: context.response ? NotificationType.APPROVAL : NotificationType.REJECTED,
                 }, tx);
@@ -206,8 +215,22 @@ export class MainFeature {
                 }
             }
 
-            await this.firebaseService.toPush(recipient.fcm_token, context.response ? 'Carte reçue 📇' : 'Carte refusée ❌', context.response ? 'Vous avez reçu une nouvelle carte de visite dans votre réseau .' : 'Votre demande d\'accès à une carte de visite n\'a pas abouti.');
+            await this.firebaseService.toPush(
+                recipient.fcm_token,
+                context.response ? '💌 Une nouvelle carte pour vous !' : 'Carte refusée ❌',
+                context.response
+                    ? MainFeature.firstName(account) + ' vient de partager sa carte avec vous. Découvrez votre nouveau contact.'
+                    : 'Votre demande d\'accès à une carte de visite n\'a pas abouti.',
+            );
             await this.firebaseService.toDelete('exchange_requests', context.document_id);
+
+            if (context.response) {
+                // Gamification : partage réussi pour le titulaire, nouveau contact pour le demandeur.
+                await this.gamification.track(sender.id, GamificationEventType.CARD_SHARED, recipient.id, 'exchange');
+                await this.gamification.track(recipient.id, GamificationEventType.CARD_RECEIVED, sender.id, 'exchange');
+                await this.gamification.track(recipient.id, GamificationEventType.CONTACT_SAVED, sender.id, 'exchange');
+                return ApiResponseUtil.ok("", '🚀 C\'est envoyé !', 'Votre carte est en route. Une nouvelle connexion est peut-être en train de naître.');
+            }
 
             return ApiResponseUtil.ok("", 'Demande d\'échange répondue', 'Votre demande d\'échange a bien été répondue .');
 
@@ -289,7 +312,11 @@ export class MainFeature {
                 );
             }
 
-            return ApiResponseUtil.ok("", 'Carte ajoutée', 'La carte de visite a bien été ajoutée à votre réseau 🎉 .');
+            await this.gamification.track(account.id, GamificationEventType.CARD_RECEIVED, counterpart.id, 'reciprocal');
+            await this.gamification.track(account.id, GamificationEventType.CONTACT_SAVED, counterpart.id, 'reciprocal');
+            await this.gamification.track(counterpart.id, GamificationEventType.CARD_SHARED, account.id, 'reciprocal');
+
+            return ApiResponseUtil.ok("", '🤝 Votre réseau s\'agrandit !', MainFeature.firstName(counterpart) + ' vient de rejoindre vos contacts. Gardez le lien !');
 
         } catch (e) {
             console.log(e);
