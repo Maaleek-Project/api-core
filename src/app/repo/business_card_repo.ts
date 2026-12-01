@@ -41,7 +41,9 @@ export class BusinessCardRepo implements IBusinessCardRepo {
                             include: { offer: true }
                         }
                     }
-                }
+                },
+                // Indispensable : save() réécrit company_id à partir de cette relation.
+                company: true
             }
         });
         return businessCard ? this.toBusinessCard(businessCard) : null;
@@ -57,7 +59,9 @@ export class BusinessCardRepo implements IBusinessCardRepo {
                             include: { offer: true }
                         }
                     }
-                }
+                },
+                // Indispensable : save() réécrit company_id à partir de cette relation.
+                company: true
             }
         });
         return businessCard ? this.toBusinessCard(businessCard) : null;
