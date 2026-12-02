@@ -3,6 +3,7 @@ import { ModuleRef } from "@nestjs/core";
 import { Request, Response } from "express";
 import { AuthentificationService } from "src/core/services/authenfication.service";
 import { PrismaService } from "src/prisma.service";
+import { TOKEN_TYPE } from "src/core/domain/models/token.model";
 
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
@@ -57,13 +58,10 @@ export class AuthMiddleware implements NestMiddleware {
         }
 
         const model = await this.prisma.token.findUnique({
-            where: {
-                token: key,
-                type: 'to_connect'
-            }
+            where: { token: key }
         });
 
-        if(model != null)
+        if(model != null && (model.type === TOKEN_TYPE.app || model.type === TOKEN_TYPE.business))
         {
             const account = await this.prisma.account.findUnique({
                 where : {
@@ -83,6 +81,13 @@ export class AuthMiddleware implements NestMiddleware {
                     entity : true
                 }
             });
+
+            // Session de l'espace entreprise : le gérant peut être un utilisateur Maaleek
+            // ordinaire (Customer) ; pour cette session, il agit avec les droits « Company ».
+            if (account && model.type === TOKEN_TYPE.business && account.entity.code !== 'Company') {
+                const companyEntity = await this.prisma.entity.findUnique({ where: { code: 'Company' } });
+                if (companyEntity) account.entity = companyEntity;
+            }
 
             req['user'] = account;
 

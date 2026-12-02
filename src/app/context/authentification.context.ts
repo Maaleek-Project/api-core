@@ -93,3 +93,12 @@ export class SignInWebContext {
     @IsNotEmpty({ message: 'Password is required .' })
     password : string;
 }
+
+/** Connexion console, étape 2 : code reçu par SMS. */
+export class VerifyWebTwoFactorContext {
+    @IsNotEmpty({ message: 'Login is required .' })
+    login : string;
+
+    @IsNotEmpty({ message: 'Code is required .' })
+    code : string;
+}

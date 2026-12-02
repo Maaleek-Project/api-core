@@ -3,6 +3,7 @@ import { CompanyModel } from "../models/company.model";
 import { AccountDtm } from "./account.dtm";
 import { CountryDtm } from "./country.dtm";
 import { WorkerDtm } from "./worker.dtm";
+import { WorkerModel } from "../models/worker.model";
 import { AdvertisingDtm } from "./adversiting.dtm";
 import { CompanySubscriberDtm } from "./company_subscriber.dtm";
 
@@ -21,6 +22,8 @@ export class CompanyDtm {
     pubs : number;
     workers : number;
     susbcribers : number;
+    /** Total des cartes partagées par les employés pendant leur présence dans l'entreprise. */
+    shares : number = 0;
     details : {
         employees : WorkerDtm[],
         advertisements : AdvertisingDtm[],
@@ -30,7 +33,7 @@ export class CompanyDtm {
             libelle : string ,
             expired_at : string ,
             price : number
-        }
+        } | null
     } ;
     created_at?: Date;
 
@@ -44,7 +47,7 @@ export class CompanyDtm {
                 libelle : string ,
                 expired_at : string ,
                 price : number
-            }
+            } | null
         }, created_at?: Date
     ) {
         this.id = id;
@@ -66,10 +69,13 @@ export class CompanyDtm {
 
     }
 
-    static fromCompanyDtm(company: CompanyModel): CompanyDtm {
+    /** @param shares dates des partages par compte (cf. ShareRepo.datesBySenders) ; optionnel. */
+    static fromCompanyDtm(company: CompanyModel, shares?: Map<string, Date[]>): CompanyDtm {
+        const toWorker = (w: WorkerModel) => WorkerDtm.fromWorkerDtm(w, shares?.get(w.account.id) ?? []);
+        const employees = company.worker?.filter(w => w.state === 'in_office').map(toWorker) ?? [];
+        const former = company.worker?.filter(w => w.state === 'out_of_service').map(toWorker) ?? [];
 
-
-        return new CompanyDtm(
+        const dtm = new CompanyDtm(
             company.id, 
             company.number, 
             company.email, 
@@ -79,20 +85,19 @@ export class CompanyDtm {
             AccountDtm.fromAccountDtm(company.account), 
             company.locked ?? false , 
             company.advertising?.length ?? 0 , 
-            company.worker?.filter(w => w.state === 'in_office').length ?? 0 ,
+            employees.length,
             company.susbcriber?.length ?? 0 , 
             {
-                employees : company.worker?.filter(w => w.state === 'in_office').map(w => WorkerDtm.fromWorkerDtm(w)) ?? [],
+                employees,
                 advertisements : company.advertising?.map(a => AdvertisingDtm.fromAdvertisingDtm(a)) ?? [],
                 subscribers : company.susbcriber?.map(s => CompanySubscriberDtm.fromCompanySubscriberDtm(s)) ?? [],
-                former_employees : company.worker?.filter(w => w.state === 'out_of_service').map(w => WorkerDtm.fromWorkerDtm(w)) ?? [],
-                business_subscription: {
-                    libelle : "Business",
-                    expired_at : "15/04/2025",
-                    price : 45000
-                }
+                former_employees : former,
+                // Abonnement entreprise : relève des paiements (pas encore implémentés).
+                business_subscription: null
             },
             company.created_at
         );
+        dtm.shares = [...employees, ...former].reduce((sum, w) => sum + w.shares, 0);
+        return dtm;
     }
 }

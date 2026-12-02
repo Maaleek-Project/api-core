@@ -409,30 +409,55 @@ export class MainFeature {
         return ApiResponseUtil.ok(mapping.map(company => CompanyKPIDtm.fromCompanyKPIDtm(company, account.user.id)), '', 'Liste des entreprises .');
     }
 
+    /**
+     * Abonnement via le QR code de l'entreprise (espace business).
+     * Idempotent : scanner plusieurs fois ne désabonne jamais.
+     */
+    async companySubscribe(account: AccountDtm, company_id : string): Promise<ApiResponse<CompanyKPIDtm & { already_subscribed: boolean }>> {
+        try {
+            const company = await this.companyRepo.findCompany(company_id);
+            if (company == null || company.locked) {
+                return ApiResponseUtil.error('Entreprise introuvable', 'Ce QR code ne correspond à aucune entreprise active sur Maaleek .', 'not_found');
+            }
+
+            const current = await this.subscriberRepo.findByUserId(account.user.id, company_id);
+            const already = current?.is_subscribed === true;
+            if (!already) {
+                await this.subscriberRepo.setSubscription(account.user.id, company_id, true);
+            }
+
+            const refreshed = await this.companyRepo.findCompany(company_id) as CompanyModel;
+            const kpi = CompanyKPIDtm.fromCompanyKPIDtm(CompanyDtm.fromCompanyDtm(refreshed), account.user.id);
+            kpi.current_user_is_already_subscribed = true;
+
+            const title = already ? 'Déjà abonné' : 'Abonnement confirmé 🎉';
+            const message = already
+                ? `Vous suivez déjà ${company.name} .`
+                : `Vous suivez désormais ${company.name} : ses actualités apparaîtront dans votre fil .`;
+            return ApiResponseUtil.ok({ ...kpi, already_subscribed: already }, title, message);
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
+    }
+
     async companyToggleSubscription(account: AccountDtm, company_id : string): Promise<ApiResponse<CompanyKPIDtm>> {
         try{
             const company = await this.companyRepo.findCompany(company_id);
             if(company == null){
                 return ApiResponseUtil.error('Entreprise inexistante', 'L\'entreprise n\'existe pas, merci de bien vouloir réessayer .', 'not_found');
             }
-            const subscriber = await this.subscriberRepo.findByUserId(account.user.id , company_id);
+            const current = await this.subscriberRepo.findByUserId(account.user.id , company_id);
+            const next = !(current?.is_subscribed ?? false);
+            await this.subscriberRepo.setSubscription(account.user.id, company_id, next);
 
-            if(subscriber == null){
-                const saved = await this.subscriberRepo.save({
-                    id : uuidv4(),
-                    company : company,
-                    user : account.user,
-                    is_subscribed : true
-                });
-                return ApiResponseUtil.ok(CompanyKPIDtm.fromCompanyKPIDtm(CompanyDtm.fromCompanyDtm(company) ,account.user.id), 'Votre abonnement a bien été créé .', 'Votre abonnement a bien été créé .');
-            }
+            // On relit l'entreprise APRÈS l'écriture : la réponse reflète l'état réel
+            // (auparavant le 1er abonnement renvoyait « non suivi » et l'app revenait en arrière).
+            const refreshed = await this.companyRepo.findCompany(company_id) as CompanyModel;
+            const kpi = CompanyKPIDtm.fromCompanyKPIDtm(CompanyDtm.fromCompanyDtm(refreshed), account.user.id);
+            kpi.current_user_is_already_subscribed = next;
 
-            subscriber.is_subscribed = !subscriber.is_subscribed;
-            await this.subscriberRepo.save(subscriber);
-
-            const refresh_company = await this.companyRepo.findCompany(company_id) as CompanyModel;
-
-            return ApiResponseUtil.ok(CompanyKPIDtm.fromCompanyKPIDtm(CompanyDtm.fromCompanyDtm(refresh_company) ,account.user.id), 'Votre abonnement a bien été modifié .', 'Votre abonnement a bien été modifié .');
+            const message = next ? 'Vous suivez désormais cette entreprise .' : 'Vous ne suivez plus cette entreprise .';
+            return ApiResponseUtil.ok(kpi, message, message);
         
         }catch(e){
             return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');

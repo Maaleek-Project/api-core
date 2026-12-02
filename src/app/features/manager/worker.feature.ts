@@ -20,6 +20,8 @@ import { FirebaseService } from "src/core/services/firebase.service";
 import { v4 as uuidv4 } from 'uuid';
 import { PrismaService } from "src/prisma.service";
 import { CustomerDtm } from "src/core/domain/dtms/customer.dtm";
+import { NetworkNotifier } from "src/app/features/shared/network_notifier";
+import { ShareRepo } from "src/app/repo/share_repo";
 
 @Injectable()
 export class WorkerFeature {
@@ -34,6 +36,8 @@ export class WorkerFeature {
         private readonly businessCardRepo: BusinessCardRepo,
         private readonly authentificationService: AuthentificationService,
         private readonly firebaseService: FirebaseService,
+        private readonly networkNotifier: NetworkNotifier,
+        private readonly shareRepo: ShareRepo,
     ) {}
 
     async addWorker(context: CreateWorkerContext, accountDtm: AccountDtm): Promise<ApiResponse<WorkerDtm>> {
@@ -134,6 +138,8 @@ export class WorkerFeature {
                 });
 
                 await this.firebaseService.toPush(account.fcm_token!, 'Travailleur ajouté 🎉', `Vous avez été ajouté en tant que travailleur dans l'entreprise. ${company.name}`);
+                // Son réseau est prévenu en arrière-plan (sans bloquer la réponse).
+                void this.networkNotifier.announceCompanyMove(account, company.name, 'joined');
 
                 return ApiResponseUtil.ok(WorkerDtm.fromWorkerDtm(worker), '', 'Worker created 🎉 .');
         }
@@ -180,7 +186,8 @@ export class WorkerFeature {
         }
 
         const workers = await this.workerRepo.findByCompany(state,company.id);
-        return ApiResponseUtil.ok(workers.map(worker => WorkerDtm.fromWorkerDtm(worker)), '', 'Workers listed 🎉 .');
+        const shares = await this.shareRepo.datesBySenders(workers.map(w => w.account.id));
+        return ApiResponseUtil.ok(workers.map(worker => WorkerDtm.fromWorkerDtm(worker, shares.get(worker.account.id))), '', 'Workers listed 🎉 .');
     }
 
     /** Employé appartenant à l'entreprise connectée, sinon `null`. */
@@ -221,6 +228,7 @@ export class WorkerFeature {
                 return s;
             }, { timeout: 20000 });
 
+            void this.networkNotifier.announceCompanyMove(worker.account, owned.company.name, 'left');
             return ApiResponseUtil.ok(WorkerDtm.fromWorkerDtm(saved), '', 'Worker removed 🎉 .');
         } catch (e) {
             return ApiResponseUtil.error('', "Failed to remove worker .", "internal_error");
@@ -253,6 +261,7 @@ export class WorkerFeature {
             if (worker.account.fcm_token) {
                 await this.firebaseService.toPush(worker.account.fcm_token, 'Bon retour 🎉', `Vous avez été réintégré dans l'entreprise ${company.name}.`);
             }
+            void this.networkNotifier.announceCompanyMove(worker.account, company.name, 'joined');
             return ApiResponseUtil.ok(WorkerDtm.fromWorkerDtm(saved), '', 'Worker reintegrated 🎉 .');
         } catch (e) {
             return ApiResponseUtil.error('', "Failed to reintegrate worker .", "internal_error");
@@ -266,7 +275,8 @@ export class WorkerFeature {
             if (owned == null) {
                 return ApiResponseUtil.error('', 'Worker not found .', 'not_found');
             }
-            const dtm = WorkerDtm.fromWorkerDtm(owned.worker);
+            const shares = await this.shareRepo.datesBySenders([owned.worker.account.id]);
+            const dtm = WorkerDtm.fromWorkerDtm(owned.worker, shares.get(owned.worker.account.id));
             const history = await this.workerRepo.findHistory(owned.worker.account.id, owned.company.id);
             dtm.previous_companies = history.map(h => ({
                 company_id: h.company_id,

@@ -1,3 +1,4 @@
+import { MaintenanceMiddleware } from './api/middlewares/maintenance.middleware';
 import { MiddlewareConsumer, Module, RequestMethod } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -16,6 +17,8 @@ import { MainController } from './api/controllers/customer/main.controller';
 import { SettingController } from './api/controllers/corporation/setting.controller';
 import { AdvertisingController } from './api/controllers/corporation/advertising.controller';
 import { DashboardController } from './api/controllers/corporation/dashboard.controller';
+import { AdminDashboardController } from './api/controllers/management/admin_dashboard.controller';
+import { AdminConsoleController } from './api/controllers/management/admin_console.controller';
 
 @Module({
   imports: [
@@ -37,6 +40,13 @@ import { DashboardController } from './api/controllers/corporation/dashboard.con
 })
 export class AppModule {
   configure(consumer: MiddlewareConsumer) {
+    // Mode maintenance : uniquement l'application mobile (pas l'espace entreprise ni la console).
+    const appAuthRoutes = ['sign-up', 'initiated', 'sign-in', 'forgot-password', 'reset-password', 'validate-code']
+      .map(path => ({ path: `auth/${path}`, method: RequestMethod.POST }));
+    consumer
+      .apply(MaintenanceMiddleware)
+      .forRoutes(...appAuthRoutes, MainController, UserController);
+
      consumer
       .apply(AuthMiddleware)
       .forRoutes(
@@ -50,6 +60,8 @@ export class AppModule {
         MainController,
         AdvertisingController,
         DashboardController,
+        AdminDashboardController,
+        AdminConsoleController,
       );
   }
 }

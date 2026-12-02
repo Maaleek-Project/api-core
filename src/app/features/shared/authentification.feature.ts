@@ -17,7 +17,7 @@ import { UserRepo } from "src/app/repo/user_repo";
 import { AccountDtm } from "src/core/domain/dtms/account.dtm";
 import { AuthentificationService } from "src/core/services/authenfication.service";
 import { TokenRepo } from "src/app/repo/token_repo";
-import { TokenModel } from "src/core/domain/models/token.model";
+import { TOKEN_TYPE, TokenModel } from "src/core/domain/models/token.model";
 import { v4 as uuidv4 } from 'uuid';
 import { FirebaseService } from "src/core/services/firebase.service";
 import { NotificationRepo } from "src/app/repo/notification_repo";
@@ -25,9 +25,15 @@ import { NotificationType } from "@prisma/client";
 import { CompanyRepo } from "src/app/repo/company_repo";
 import { CompanySessionDtm } from "src/core/domain/dtms/company_session.dtm";
 import { PrismaService } from "src/prisma.service";
+import { PlatformSettingsService } from "src/core/services/platform_settings.service";
 
 /** Type d'OTP dédié à la réinitialisation du mot de passe. */
 const RESET_PASSWORD = 'reset_password';
+
+/** Double authentification de la console : code SMS à 6 chiffres, valable 5 min, 5 essais. */
+const ADMIN_2FA = 'admin_2fa';
+const ADMIN_2FA_TTL_MS = 5 * 60 * 1000;
+const ADMIN_2FA_MAX_ATTEMPTS = 5;
 
 @Injectable()
 export class AuthentificationFeature {
@@ -43,11 +49,14 @@ export class AuthentificationFeature {
         private readonly authentificationService: AuthentificationService,
         private readonly companyRepo: CompanyRepo,
         private readonly firebaseService: FirebaseService,
+        private readonly platformSettings: PlatformSettingsService,
     ) {}
 
-    private async sendSmsCode(phoneNumber: string, code: string, purpose: 'account' | 'reset' = 'account'): Promise<void> {
+    private async sendSmsCode(phoneNumber: string, code: string, purpose: 'account' | 'reset' | 'admin' = 'account'): Promise<void> {
         const content = purpose === 'reset'
             ? `Votre code de réinitialisation Maaleek est ${code}. Il expire dans 3 minutes. Ne le communiquez à personne.`
+            : purpose === 'admin'
+            ? `Code de connexion à la console Maaleek : ${code}. Il expire dans 5 minutes. Ne le communiquez à personne.`
             : `Entrez le code ${code} afin de valider votre compte. Attention, le code expirera dans 3 minutes.`;
         await fetch("https://apis.letexto.com/v1/messages/send", {
             method: 'POST',
@@ -225,6 +234,9 @@ export class AuthentificationFeature {
             }
 
             if (account == null) {
+                if (!(await this.platformSettings.get()).registration_open) {
+                    return ApiResponseUtil.error('Inscriptions fermées', 'Les nouvelles inscriptions sont momentanément suspendues, merci de réessayer plus tard .', 'conflict');
+                }
                 const action = await this.otpRepo.findAction('verified_number', 'waiting', context.login, context.country_id);
                 const code = SharedUtil.generateOtp(4);
                 const phoneNumber = `${country.code}${context.login}`;
@@ -263,6 +275,9 @@ export class AuthentificationFeature {
 
     async signUp(context: SignUpContext): Promise<ApiResponse<AccountDtm>> {
         try {
+            if (!(await this.platformSettings.get()).registration_open) {
+                return ApiResponseUtil.error('Inscriptions fermées', 'Les nouvelles inscriptions sont momentanément suspendues, merci de réessayer plus tard .', 'conflict');
+            }
             
             const entity: EntityModel | null = await this.resourceRepo.findEntityByCode('Customer');
             const country: CountryModel | null = await this.resourceRepo.findCountry(context.country_id);
@@ -303,7 +318,7 @@ export class AuthentificationFeature {
                 number: account.user.number,
                 entity: account.entity.libelle
             });
-            const tokenModel: TokenModel = { id: uuidv4(), token, type: 'to_connect', account_id: account.id, expired_at: SharedUtil.addDaysToNow(1) };
+            const tokenModel: TokenModel = { id: uuidv4(), token, type: TOKEN_TYPE.app, account_id: account.id, expired_at: SharedUtil.addDaysToNow(1) };
 
             const saved = await this.prisma.$transaction(async (tx) => {
                 const savedUser = await this.userRepo.save(user, tx);
@@ -397,7 +412,7 @@ export class AuthentificationFeature {
             number: account.user.number,
             entity: account.entity.libelle
         });
-        const tokenModel: TokenModel = { id: uuidv4(), token, type: 'to_connect', account_id: account.id, expired_at: SharedUtil.addDaysToNow(1) };
+        const tokenModel: TokenModel = { id: uuidv4(), token, type: TOKEN_TYPE.app, account_id: account.id, expired_at: SharedUtil.addDaysToNow(1) };
 
         account.status = "connected";
 
@@ -416,7 +431,7 @@ export class AuthentificationFeature {
         return ApiResponseUtil.ok({ ...AccountDtm.fromAccountDtm(saved), token, expired_at: tokenModel.expired_at }, 'Session active', 'Bien 🎉, bon retour parmis nous, votre espace n\'attendais que vous.');
     }
 
-    async signInWeb(context: SignInWebContext): Promise<ApiResponse<AccountDtm>> {
+    async signInWeb(context: SignInWebContext): Promise<ApiResponse<any>> {
         const account = await this.accountRepo.fetchByIdentifiant(context.login);
 
         if (account == null) {
@@ -433,6 +448,50 @@ export class AuthentificationFeature {
             return ApiResponseUtil.error('Accès réfusé', 'Le mot de passe fourni est incorrect, merci de réessayer avec le bon mot de passe .', 'conflict');
         }
 
+        // Double authentification des administrateurs (activée depuis la console).
+        if (account.entity.code === 'Manager' && (await this.platformSettings.get()).admin_two_factor) {
+            const code = SharedUtil.generateOtp(6);
+            await this.prisma.otp.upsert({
+                where: { type_country_id_value: { type: ADMIN_2FA, country_id: account.country.id, value: account.id } },
+                update: { code, state: 'waiting', attempt: 0 },
+                create: { id: uuidv4(), type: ADMIN_2FA, country_id: account.country.id, value: account.id, code, state: 'waiting', attempt: 0 },
+            });
+            await this.sendSmsCode(`${account.country.code}${account.user.number}`, code, 'admin');
+            const n = account.user.number;
+            return ApiResponseUtil.ok(
+                { two_factor_required: true, masked_number: `+${account.country.code} ••• ${n.slice(-2)}` },
+                'Vérification requise',
+                'Un code de connexion vous a été envoyé par SMS .',
+            );
+        }
+
+        return this.openWebSession(account);
+    }
+
+    /** Étape 2 de la connexion console : vérification du code reçu par SMS. */
+    async verifyWebTwoFactor(context: { login: string; code: string }): Promise<ApiResponse<any>> {
+        const account = await this.accountRepo.fetchByIdentifiant(context.login);
+        if (account == null || account.locked) {
+            return ApiResponseUtil.error('Accès réfusé', 'Compte introuvable ou bloqué .', 'conflict');
+        }
+        const where = { type_country_id_value: { type: ADMIN_2FA, country_id: account.country.id, value: account.id } };
+        const otp = await this.prisma.otp.findUnique({ where });
+        if (otp == null || otp.state !== 'waiting') {
+            return ApiResponseUtil.error('Code expiré', 'Reconnectez-vous pour recevoir un nouveau code .', 'conflict');
+        }
+        if (Date.now() - otp.updated_at.getTime() > ADMIN_2FA_TTL_MS || otp.attempt >= ADMIN_2FA_MAX_ATTEMPTS) {
+            await this.prisma.otp.delete({ where });
+            return ApiResponseUtil.error('Code expiré', 'Reconnectez-vous pour recevoir un nouveau code .', 'conflict');
+        }
+        if (otp.code !== (context.code ?? '').trim()) {
+            await this.prisma.otp.update({ where, data: { attempt: { increment: 1 } } });
+            return ApiResponseUtil.error('Code incorrect', 'Le code saisi est incorrect .', 'conflict');
+        }
+        await this.prisma.otp.delete({ where });
+        return this.openWebSession(account);
+    }
+
+    private async openWebSession(account: AccountModel): Promise<ApiResponse<any>> {
         const token = await this.authentificationService.generateToken({
             id: account.id,
             name: account.user.name,
@@ -440,7 +499,7 @@ export class AuthentificationFeature {
             number: account.user.number,
             entity: account.entity.libelle
         });
-        const tokenModel: TokenModel = { id: uuidv4(), token, type: 'to_connect', account_id: account.id, expired_at: SharedUtil.addDaysToNow(1) };
+        const tokenModel: TokenModel = { id: uuidv4(), token, type: TOKEN_TYPE.app, account_id: account.id, expired_at: SharedUtil.addDaysToNow(1) };
 
         account.status = "connected";
 
@@ -469,7 +528,7 @@ export class AuthentificationFeature {
 
         const saved = await this.prisma.$transaction(async (tx) => {
             const updatedAccount = await this.accountRepo.save(account, tx);
-            await this.tokenRepo.remove(dtm.id, tx);
+            await this.tokenRepo.remove(dtm.id, TOKEN_TYPE.app, tx);
             return updatedAccount;
         });
 
@@ -500,7 +559,7 @@ export class AuthentificationFeature {
             number: company.account.user.number,
             entity: company.account.entity.libelle
         });
-        const tokenModel: TokenModel = { id: uuidv4(), token, type: 'to_connect', account_id: company.account.id, expired_at: SharedUtil.addDaysToNow(1) };
+        const tokenModel: TokenModel = { id: uuidv4(), token, type: TOKEN_TYPE.business, account_id: company.account.id, expired_at: SharedUtil.addDaysToNow(1) };
 
         await this.tokenRepo.save(tokenModel);
 

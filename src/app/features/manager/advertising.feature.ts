@@ -16,6 +16,7 @@ import { AdvertisingDtm } from "src/core/domain/dtms/adversiting.dtm";
 import { CompanyAdvertisingsDtm } from "src/core/domain/dtms/company_advertisings.dtm";
 import { CompanyModel } from "src/core/domain/models/company.model";
 import { AdvertisingViewRepo } from "src/app/repo/advertising_view_repo";
+import { PlatformSettingsService } from "src/core/services/platform_settings.service";
 
 @Injectable()
 export class AdvertisingFeature {
@@ -25,6 +26,7 @@ export class AdvertisingFeature {
         private readonly r2Service: R2Service,
         private readonly advertisingRepo: AdvertisingRepo,
         private readonly advertisingViewRepo: AdvertisingViewRepo,
+        private readonly platformSettings: PlatformSettingsService,
     ) {}
 
     async createAdvertising(accountDtm: AccountDtm, context: CreateAdvertisingContext, file?: Express.Multer.File): Promise<ApiResponse<AdvertisingDtm>> {
@@ -85,6 +87,9 @@ export class AdvertisingFeature {
                 fs.unlinkSync(file.path);
             }
 
+            // Validation administrateur activée : la pub attend l'accord de Maaleek avant diffusion
+            // (les 24 h de diffusion démarrent à la validation).
+            const needsReview = (await this.platformSettings.get()).ads_validation;
             const advertisingModel: AdvertisingModel = {
                 id: uuidv4(),
                 company,
@@ -92,12 +97,17 @@ export class AdvertisingFeature {
                 title: context.title,
                 description: context.description,
                 link,
-                is_active: true,
-                expires_at: storyExpiry(),
+                is_active: !needsReview,
+                expires_at: needsReview ? null : storyExpiry(),
+                moderation: needsReview ? 'pending' : 'approved',
             };
 
             const advertising = await this.advertisingRepo.save(advertisingModel);
-            return ApiResponseUtil.ok(AdvertisingDtm.fromAdvertisingDtm(advertising), '', 'Publicité créée avec succès 🎉 .');
+            return ApiResponseUtil.ok(
+                AdvertisingDtm.fromAdvertisingDtm(advertising),
+                '',
+                needsReview ? 'Publicité envoyée : elle sera diffusée dès sa validation par Maaleek .' : 'Publicité créée avec succès 🎉 .',
+            );
 
         } catch (e) {
             if (file && fs.existsSync(file.path)) {
@@ -185,6 +195,15 @@ export class AdvertisingFeature {
             }
             if (advertising.is_deleted) {
                 return ApiResponseUtil.error('', 'Une publicité supprimée ne peut pas être réactivée .', 'not_found');
+            }
+            if (!advertising.is_active && (advertising.moderation ?? 'approved') !== 'approved') {
+                return ApiResponseUtil.error(
+                    advertising.moderation === 'pending' ? 'En attente de validation' : 'Publicité refusée',
+                    advertising.moderation === 'pending'
+                        ? 'Cette publicité sera diffusée dès sa validation par Maaleek .'
+                        : 'Cette publicité a été refusée par Maaleek et ne peut pas être diffusée .',
+                    'not_found',
+                );
             }
             advertising.is_active = !advertising.is_active;
             // Réactiver une story la republie pour une nouvelle période de 24 h.

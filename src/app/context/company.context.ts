@@ -18,24 +18,26 @@ export class CreateCompanyContext {
     @IsNotEmpty({ message: 'Company address is required .' })
     company_address : string;
 
-    @IsNotEmpty({ message: 'Manager name is required .' })
-    manager_name : string;
-
-    @IsNotEmpty({ message: 'Manager surname is required .' })
-    manager_surname : string;
-
-    @IsNotEmpty({ message: 'Manager civility is required .' })
-    @IsIn(['Mr', 'Mme', 'Mlle'], { message: 'Manager civility must be Mr, Mme or Mlle .' })
-    manager_civility : string;
-
+    /** Contact du gérant : sert à retrouver un utilisateur déjà inscrit. */
     @IsNotEmpty({ message: 'Manager number is required .' })
     manager_number : string;
 
-    @IsNotEmpty({ message: 'Manager email is required .' })
-    manager_email : string;
-
     @IsNotEmpty({ message: 'Please select a country .' })
     country_id : string;
+
+    // Identité du gérant : obligatoire uniquement s'il n'est pas encore inscrit sur Maaleek.
+    @IsOptional() @IsString()
+    manager_name? : string;
+
+    @IsOptional() @IsString()
+    manager_surname? : string;
+
+    @IsOptional()
+    @IsIn(['Mr', 'Mme', 'Mlle'], { message: 'Manager civility must be Mr, Mme or Mlle .' })
+    manager_civility? : string;
+
+    @IsOptional() @IsString()
+    manager_email? : string;
 }
 
 

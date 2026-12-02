@@ -12,6 +12,9 @@ export interface AdvertisingModel {
     link? : string;
     /** Fin de diffusion (publication + 24 h). */
     expires_at? : Date | null;
+    /** Validation administrateur : approved | pending | rejected. */
+    moderation? : string;
+    moderation_note? : string | null;
     created_at? : Date;
     updated_at? : Date;
 }

@@ -7,16 +7,18 @@ export class CustomerDtm {
     surname : string;
     number : string;
     email :string;
+    /** Forfait de la carte. Pas de date d'expiration tant que les paiements ne sont pas en place. */
     subscription : {
         libelle : string ,
         color : string,
-        expired_at : string
-    };
+        expired_at : string | null
+    } | null;
     membership : {
         company_name : string , 
         job_name : string
      } | null ;
-    remaining_point : number;
+    /** Partages restants (stock Firestore de l'app) ; null si le suivi n'existe pas encore. */
+    remaining_point : number | null;
     is_locked : boolean ;
     histories : {
         id : string ;
@@ -35,13 +37,13 @@ export class CustomerDtm {
         subscription : {
         libelle : string ,
         color : string,
-        expired_at : string
-    },
+        expired_at : string | null
+    } | null,
     membership : {
-        company_name : string , 
+        company_name : string ,
         job_name : string
     } | null ,
-    remaining_point : number ,
+    remaining_point : number | null ,
     is_locked : boolean = false,
     histories : {
         id : string ,
@@ -68,7 +70,9 @@ export class CustomerDtm {
         this.histories = histories;
     }
 
-    static fromCustomerDtm(customer: AccountDtm): CustomerDtm {
+    /** @param remainingPoint stock de partages lu dans Firestore (business_card_trackings). */
+    static fromCustomerDtm(customer: AccountDtm, remainingPoint: number | null = null): CustomerDtm {
+        const offer = customer.user.card?.offer;
         
 
         return new CustomerDtm(
@@ -78,16 +82,12 @@ export class CustomerDtm {
             customer.user.surname, 
             `+${customer.country.code} ${customer.user.number}`,
             customer.user.email!,
-            {
-                libelle : customer.user.card.offer.libelle,
-                color : customer.user.card.offer.badge_color,
-                expired_at : new Date(new Date().getTime() + customer.user.card.offer.periodicity * 24 * 60 * 60 * 1000).toISOString()
-            },
+            offer ? { libelle : offer.libelle, color : offer.badge_color, expired_at : null } : null,
             customer.worker ? {
                 company_name : customer.worker.company_name,
                 job_name : customer.worker.job_name
             } : null,
-            15,
+            remainingPoint,
             customer.locked || false,
             customer.sender ? customer.sender.map((exchangeRequest : any) => {
 

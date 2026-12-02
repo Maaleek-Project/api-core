@@ -17,6 +17,10 @@ import { NotificationRepo } from "src/app/repo/notification_repo";
 import { FirebaseService } from "src/core/services/firebase.service";
 import { NotificationType } from "@prisma/client";
 import { NotificationModel } from "src/core/domain/models/notification.model";
+import { ShareRepo } from "src/app/repo/share_repo";
+import { SmsService } from "src/core/services/sms.service";
+import { managerEligibility, newManagerSms } from "src/core/domain/company/manager_onboarding";
+import { CountryModel } from "src/core/domain/models/country.model";
 
 @Injectable()
 export class CompanyFeature {
@@ -30,14 +34,65 @@ export class CompanyFeature {
         private readonly authentificationService: AuthentificationService,
         private readonly notificationRepo: NotificationRepo,
         private readonly firebaseService: FirebaseService,
+        private readonly shareRepo: ShareRepo,
+        private readonly smsService: SmsService,
     ) {}
 
     async listing(): Promise<ApiResponse<CompanyDtm[]>> {
         const companies = await this.companyRepo.findAllCompanies();
-        return ApiResponseUtil.ok(companies.map(company => CompanyDtm.fromCompanyDtm(company)), '', 'Companies listed 🎉 .');
+        // Une seule requête pour les partages de tous les employés (actuels et anciens).
+        const shares = await this.shareRepo.datesBySenders(
+            companies.flatMap(c => c.worker?.map(w => w.account.id) ?? [])
+        );
+        return ApiResponseUtil.ok(companies.map(company => CompanyDtm.fromCompanyDtm(company, shares)), '', 'Companies listed 🎉 .');
     }
 
-    async createCompany(context: CreateCompanyContext): Promise<ApiResponse<CompanyDtm>> {
+    /** Compte Maaleek correspondant à un numéro (même logique que la connexion). */
+    private async resolveAccount(number: string, country_id: string): Promise<AccountModel | null> {
+        const login = number.replace(/\s+/g, '');
+        let account = await this.accountRepo.fetchByLogin(login, country_id);
+        if (account == null) {
+            const user = await this.userRepo.findByNumber(login);
+            if (user?.email) account = await this.accountRepo.fetchByIdentifiant(user.email);
+        }
+        return account;
+    }
+
+    /**
+     * Étape 1 de la création : le gérant est-il déjà inscrit sur Maaleek ?
+     * S'il l'est, il sera simplement rattaché ; sinon son compte sera créé.
+     */
+    async lookupManager(country_id: string, number: string) {
+        try {
+            if (!country_id || !number?.trim()) {
+                return ApiResponseUtil.error('', 'Indiquez le pays et le numéro du gérant .', 'bad_request');
+            }
+            const account = await this.resolveAccount(number, country_id);
+            if (account == null) {
+                // Numéro pris par un utilisateur sans compte exploitable : création impossible.
+                const user = await this.userRepo.findByNumber(number.replace(/\s+/g, ''));
+                return ApiResponseUtil.ok({
+                    exists: false,
+                    eligible: user == null,
+                    reason: user == null ? null : 'Ce numéro est déjà utilisé .',
+                    manager: null,
+                }, '', user == null ? 'Gérant à créer .' : 'Numéro déjà utilisé .');
+            }
+            const managed = await this.companyRepo.findByAccount(account.id);
+            const check = managerEligibility(account, managed?.name);
+            const u = account.user;
+            return ApiResponseUtil.ok({
+                exists: true,
+                eligible: check.eligible,
+                reason: check.eligible ? null : check.reason,
+                manager: { civility: u.civility, name: u.name, surname: u.surname, email: u.email ?? '', number: u.number },
+            }, '', 'Utilisateur Maaleek trouvé .');
+        } catch (e) {
+            return ApiResponseUtil.error('', 'Recherche du gérant impossible .', 'internal_error');
+        }
+    }
+
+    async createCompany(context: CreateCompanyContext): Promise<ApiResponse<CompanyDtm & { manager_status: 'existing' | 'created'; sms_sent: boolean | null }>> {
         try {
             const country = await this.resourceRepo.findCountry(context.country_id);
 
@@ -51,47 +106,87 @@ export class CompanyFeature {
                 return ApiResponseUtil.error('', 'Company email or number is already used .', 'conflict');
             }
 
-            const account: AccountModel | null = await this.accountRepo.fetchByLogin(context.manager_number, context.country_id);
+            const number = context.manager_number.replace(/\s+/g, '');
+            const plainPassword = process.env.DEFAULT_ACCOUNT_PASSWORD ?? "Maaleek@2024!";
+            const password = await this.authentificationService.hashPassword(plainPassword);
 
-            if (account != null) {
-                return ApiResponseUtil.error('', 'Manager number is already used .', 'conflict');
+            // 1. Gérant déjà inscrit : il est simplement rattaché à l'entreprise.
+            const existing = await this.resolveAccount(number, context.country_id);
+            let manager: AccountModel;
+            let newUser: UserModel | null = null;
+
+            if (existing != null) {
+                const managed = await this.companyRepo.findByAccount(existing.id);
+                const check = managerEligibility(existing, managed?.name);
+                if (!check.eligible) {
+                    return ApiResponseUtil.error('Gérant indisponible', check.reason, 'conflict');
+                }
+                manager = existing;
+            } else {
+                // 2. Gérant non inscrit : création de son compte (même logique que la création d'utilisateur).
+                const missing = !context.manager_name?.trim() || !context.manager_surname?.trim()
+                    || !context.manager_civility || !context.manager_email?.trim();
+                if (missing) {
+                    return ApiResponseUtil.error('Informations manquantes', 'Ce gérant n\'est pas encore inscrit : renseignez sa civilité, son nom, son prénom et son email .', 'bad_request');
+                }
+                if (await this.userRepo.findByNumber(number) != null) {
+                    return ApiResponseUtil.error('', 'This number is already used .', 'conflict');
+                }
+                if (await this.userRepo.findByEmail(context.manager_email!.trim()) != null) {
+                    return ApiResponseUtil.error('', 'Manager email is already used .', 'conflict');
+                }
+                const entity: EntityModel = await this.resourceRepo.findEntityByCode("Customer") as EntityModel;
+                newUser = { id: uuidv4(), civility: context.manager_civility!, name: context.manager_name!.trim(), surname: context.manager_surname!.trim(), number, email: context.manager_email!.trim() };
+                manager = { id: uuidv4(), login: number, password, user: newUser, country: country as CountryModel, entity, fcm_token: `${number}@fcm`, document_id: `${number}@doc` };
             }
 
-            const user: UserModel | null = await this.userRepo.findByEmail(context.manager_email);
-
-            if (user != null) {
-                return ApiResponseUtil.error('', 'Manager email is already used .', 'conflict');
-            }
-
-            const find_number: UserModel | null = await this.userRepo.findByNumber(context.manager_number);
-
-            if (find_number != null) {
-                return ApiResponseUtil.error('', 'This number is already used .', 'conflict');
-            }
-
-            const password = await this.authentificationService.hashPassword(process.env.DEFAULT_ACCOUNT_PASSWORD ?? "Maaleek@2024!");
-            const entity: EntityModel = await this.resourceRepo.findEntityByCode("Company") as EntityModel;
-
-            const newUser: UserModel = { id: uuidv4(), civility: context.manager_civility, name: context.manager_name, surname: context.manager_surname, number: context.manager_number, email: context.manager_email };
-            const newAccount: AccountModel = { id: uuidv4(), login: context.manager_email, password, user: newUser, country: country!, entity, fcm_token: `${context.manager_number}@fcm`, document_id: "" };
-            const newCompany: CompanyModel = { id: uuidv4(), name: context.company_name, number: context.company_number, email: context.company_email, account: newAccount, password, address: context.company_address };
+            const newCompany: CompanyModel = { id: uuidv4(), name: context.company_name, number: context.company_number, email: context.company_email, account: manager, password, address: context.company_address };
 
             const saved_company = await this.prisma.$transaction(async (tx) => {
-                const savedUser = await this.userRepo.save(newUser, tx);
-                newAccount.user = savedUser;
-                const savedAccount = await this.accountRepo.save(newAccount, tx);
-                newCompany.account = savedAccount;
+                if (newUser != null) {
+                    const savedUser = await this.userRepo.save(newUser, tx);
+                    manager.user = savedUser;
+                    manager = await this.accountRepo.save(manager, tx);
+                    newCompany.account = manager;
+                }
                 return this.companyRepo.save(newCompany, tx);
             }, { timeout: 20000 });
 
             // Fire-and-forget : ne bloque pas la réponse
             this.broadcastNewCompany(saved_company).catch(() => {});
 
-            return ApiResponseUtil.ok(CompanyDtm.fromCompanyDtm(saved_company), '', 'Company created 🎉 .');
+            let sms_sent: boolean | null = null;
+            if (newUser != null) {
+                sms_sent = await this.smsService.send(`${country.code}${number}`, newManagerSms({
+                    firstName: newUser.name,
+                    company: saved_company.name,
+                    number,
+                    companyEmail: saved_company.email,
+                    password: plainPassword,
+                }));
+            } else {
+                this.notifyAppointedManager(manager, saved_company).catch(() => {});
+            }
+
+            return ApiResponseUtil.ok(
+                { ...CompanyDtm.fromCompanyDtm(saved_company), manager_status: newUser ? 'created' : 'existing', sms_sent },
+                '',
+                newUser ? 'Company created, manager account created 🎉 .' : 'Company created, existing user appointed manager 🎉 .',
+            );
 
         } catch (e) {
             console.error(e);
             return ApiResponseUtil.error('', "Failed to create company .", "internal_error");
+        }
+    }
+
+    /** Prévient un utilisateur déjà inscrit qu'il gère désormais l'entreprise. */
+    private async notifyAppointedManager(manager: AccountModel, company: CompanyModel): Promise<void> {
+        const title = '🏢 Vous êtes gérant(e)';
+        const message = `Vous gérez désormais ${company.name} sur Maaleek Business. Connectez-vous à l'espace entreprise avec ${company.email} .`;
+        await this.notificationRepo.saveMany([{ id: uuidv4(), account: { id: manager.id } as AccountModel, title, message, type: NotificationType.OTHER }]);
+        if (manager.fcm_token && !/@fcm(\.com)?$/.test(manager.fcm_token)) {
+            await this.firebaseService.toPush(manager.fcm_token, title, message);
         }
     }
 

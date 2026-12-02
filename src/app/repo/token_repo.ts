@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import { TokenModel } from "src/core/domain/models/token.model";
+import { TOKEN_TYPE, TokenModel } from "src/core/domain/models/token.model";
 import { ITokenRepo } from "src/core/interfaces/i_token_repo";
 import { PrismaService } from "src/prisma.service";
 
@@ -21,19 +21,17 @@ export class TokenRepo implements ITokenRepo {
     async save(token: TokenModel, tx?: Prisma.TransactionClient): Promise<TokenModel> {
         const client = tx ?? this.prisma;
         const saved = await client.token.upsert({
-            where: { account_id: token.account_id },
+            where: { account_id_type: { account_id: token.account_id, type: token.type } },
             update: this.toDatabase(token),
             create: this.toDatabase(token)
         });
         return this.toTokenModel(saved);
     }
 
-    async remove(account_id: string, tx?: Prisma.TransactionClient): Promise<TokenModel> {
+    /** Ferme la session d'un type donné (par défaut : l'application mobile). */
+    async remove(account_id: string, type: string = TOKEN_TYPE.app, tx?: Prisma.TransactionClient): Promise<void> {
         const client = tx ?? this.prisma;
-        const deleted = await client.token.delete({
-            where: { account_id }
-        });
-        return this.toTokenModel(deleted);
+        await client.token.deleteMany({ where: { account_id, type } });
     }
 
     private toTokenModel(token: any): TokenModel {

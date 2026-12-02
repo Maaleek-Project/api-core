@@ -1,0 +1,55 @@
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+
+/** PUT /admin-console/settings — chaque champ est optionnel (mise à jour partielle). */
+export class UpdatePlatformSettingsContext {
+    @IsOptional() @IsBoolean()
+    maintenance_mode? : boolean;
+
+    @IsOptional() @IsString() @MaxLength(240)
+    maintenance_message? : string;
+
+    @IsOptional() @IsBoolean()
+    registration_open? : boolean;
+
+    @IsOptional() @IsBoolean()
+    ads_validation? : boolean;
+
+    @IsOptional() @IsBoolean()
+    admin_two_factor? : boolean;
+}
+
+export class ModerateAdvertisingContext {
+    @IsIn(['approve', 'reject'], { message: 'Decision must be approve or reject .' })
+    decision : 'approve' | 'reject';
+
+    @IsOptional() @IsString() @MaxLength(240)
+    note? : string;
+}
+
+export class BroadcastContext {
+    @IsNotEmpty({ message: 'Title is required .' }) @IsString() @MaxLength(80)
+    title : string;
+
+    @IsNotEmpty({ message: 'Message is required .' }) @IsString() @MaxLength(400)
+    message : string;
+
+    @IsIn(['all', 'managers', 'country'], { message: 'Unknown audience .' })
+    audience : 'all' | 'managers' | 'country';
+
+    @IsOptional() @IsString()
+    country_id? : string;
+}
+
+export class NotifyUserContext {
+    @IsNotEmpty({ message: 'Account is required .' }) @IsString()
+    account_id : string;
+
+    @IsIn(['push', 'sms'], { message: 'Channel must be push or sms .' })
+    channel : 'push' | 'sms';
+
+    @IsNotEmpty({ message: 'Title is required .' }) @IsString() @MaxLength(80)
+    title : string;
+
+    @IsNotEmpty({ message: 'Message is required .' }) @IsString() @MaxLength(400)
+    message : string;
+}

@@ -1,3 +1,11 @@
+import { AdminConsoleController } from "./admin_console.controller";
+import { ConsoleFeature } from "src/app/features/administrator/console.feature";
+import { PlatformSettingsService } from "src/core/services/platform_settings.service";
+import { SmsService } from "src/core/services/sms.service";
+import { AdminDashboardController } from "./admin_dashboard.controller";
+import { AdminDashboardFeature } from "src/app/features/administrator/dashboard.feature";
+import { AdvertisingViewRepo } from "src/app/repo/advertising_view_repo";
+import { ShareRepo } from "src/app/repo/share_repo";
 import { Module } from "@nestjs/common";
 import { CustomerController } from "./customer.controller";
 import { PrismaService } from "src/prisma.service";
@@ -25,9 +33,12 @@ import { FirebaseService } from "src/core/services/firebase.service";
     controllers: [
         CustomerController,
         CompanyController,
-        SetupController
+        SetupController,
+        AdminDashboardController,
+        AdminConsoleController
     ],
     providers: [
+        PlatformSettingsService,
         AccountRepo,
         UserRepo,
         CompanyRepo,
@@ -38,6 +49,11 @@ import { FirebaseService } from "src/core/services/firebase.service";
         OfferRepo,
         CustomerFeature,
         CompanyFeature,
+        ShareRepo,
+        SmsService,
+        AdvertisingViewRepo,
+        AdminDashboardFeature,
+        ConsoleFeature,
         CountryFeature,
         SettingFeature,
         PaymentProviderFeature,

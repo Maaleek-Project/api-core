@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Post, Req, Res } from "@nestjs/common";
-import { ForgotPasswordContext, InitiatedContext, ResetPasswordContext, SignInContext, SignInWebContext, SignUpContext, ValidateCodeContext } from "src/app/context/authentification.context";
+import { ForgotPasswordContext, InitiatedContext, ResetPasswordContext, SignInContext, SignInWebContext, VerifyWebTwoFactorContext, SignUpContext, ValidateCodeContext } from "src/app/context/authentification.context";
 import { Response } from "express";
 import { AccountDtm } from "src/core/domain/dtms/account.dtm";
 import { AuthentificationFeature } from "src/app/features/shared/authentification.feature";
@@ -84,6 +84,13 @@ export class AuthentificationController {
         };
         const status = statusMap[signIn.code] ;
         return res.status(status).json(signIn);
+    }
+
+    @Post('in-web-verify')
+    async webTwoFactor(@Body() context: VerifyWebTwoFactorContext, @Res() res: Response) {
+        const result = await this.feature.verifyWebTwoFactor(context);
+        const statusMap: Record<string, number> = { success: 200, conflict: 409, internal_error: 500 };
+        return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
     @Post('in-web')

@@ -12,6 +12,7 @@ import { AuthentificationService } from "src/core/services/authenfication.servic
 import { EntityModel } from "src/core/domain/models/entity.model";
 import { PrismaService } from "src/prisma.service";
 import { CustomerDtm } from "src/core/domain/dtms/customer.dtm";
+import { FirebaseService } from "src/core/services/firebase.service";
 
 @Injectable()
 export class CustomerFeature {
@@ -22,11 +23,18 @@ export class CustomerFeature {
         private readonly userRepo: UserRepo,
         private readonly resourceRepo: ResourceRepo,
         private readonly authentificationService: AuthentificationService,
+        private readonly firebaseService: FirebaseService,
     ) {}
 
     async listing(): Promise<ApiResponse<CustomerDtm[]>> {
         const customers = await this.accountRepo.findAllCustomer();
-        return ApiResponseUtil.ok(customers.map(account => CustomerDtm.fromCustomerDtm(AccountDtm.fromAccountDtm(account))), '', 'Customers listed 🎉 .');
+        // Stock de partages réel, tel qu'affiché dans l'application (une lecture Firestore groupée).
+        const trackings = await this.firebaseService.getMany('business_card_trackings', customers.map(a => a.document_id ?? ''));
+        const stock = (a: AccountModel) => {
+            const value = trackings.get(a.document_id ?? '')?.business_card;
+            return typeof value === 'number' ? value : null;
+        };
+        return ApiResponseUtil.ok(customers.map(account => CustomerDtm.fromCustomerDtm(AccountDtm.fromAccountDtm(account), stock(account))), '', 'Customers listed 🎉 .');
     }
 
     async createCustomer(context: CreateCustomerContext): Promise<ApiResponse<CustomerDtm>> {

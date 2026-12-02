@@ -221,6 +221,20 @@ export class MainController {
         return res.status(statusMap[result.code] || 500).json(result);
     }
 
+    /** Scan du QR code d'une entreprise : abonnement (idempotent). */
+    @EntityType(['Customer'])
+    @Put('company-subscribe/:company_id')
+    async companySubscribe(@Req() req: Request, @Param('company_id') company_id : string, @Res() res: Response) {
+        const result = await this.feature.companySubscribe(AccountDtm.fromAccountDtm(req['user']), company_id);
+        const statusMap: Record<string, number> = {
+            success: 200,
+            unauthorized: 401,
+            not_found: 404,
+            internal_error: 500,
+        };
+        return res.status(statusMap[result.code] ?? 500).json(result);
+    }
+
     @EntityType(['Customer'])
     @Put('company-toggle-subscription/:company_id')
     async companyToggleSubscription(@Req() req: Request,  @Param('company_id') company_id : string, @Res() res: Response) {

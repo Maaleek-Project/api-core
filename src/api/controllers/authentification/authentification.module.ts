@@ -1,3 +1,4 @@
+import { PlatformSettingsService } from "src/core/services/platform_settings.service";
 import { Module } from "@nestjs/common";
 import { AuthentificationService } from "src/core/services/authenfication.service";
 import { AuthentificationController } from "./authentification.controller";
@@ -19,6 +20,7 @@ import { FirebaseService } from "src/core/services/firebase.service";
         AuthentificationController
     ],
     providers: [
+        PlatformSettingsService,
         AuthentificationFeature,
         AuthentificationService,
         FirebaseService

@@ -22,6 +22,8 @@ enum NotificationType {
   OTHER
   REJECTED
   ACHIEVEMENT
+  /// Un contact du réseau rejoint ou quitte une entreprise.
+  COMPANY_MOVE
 }
 
 enum ExchangeRequestStatus {
@@ -201,8 +203,9 @@ model Otp{
 model Token{
   id         String   @id @default(uuid())
   token      String   @unique
+  /// 'to_connect' (application mobile) ou 'business' (espace entreprise).
   type       String
-  account_id String      @unique
+  account_id String
 
   created_at DateTime @default(now())
   expired_at DateTime
@@ -210,6 +213,8 @@ model Token{
 
   account Account @relation(fields: [account_id], references: [id], onDelete: Cascade)
 
+  /// Un même compte peut être connecté à l'app ET à l'espace entreprise.
+  @@unique([account_id, type])
   @@map("tokens")
 }
 
@@ -297,6 +302,8 @@ model CompanySubscriber {
   company Company @relation(fields: [company_id], references: [id], onDelete: Cascade)
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
+  /// Un seul abonnement par utilisateur et par entreprise (évite les états contradictoires).
+  @@unique([company_id, user_id])
   @@map("companies_subscribers")
 }
 
@@ -430,6 +437,9 @@ model Advertising {
   link      String?
   /// Fin de diffusion de la story (publication + 24 h). Au-delà, elle est désactivée.
   expires_at DateTime?
+  /// Validation par l'administration : approved | pending | rejected.
+  moderation      String  @default("approved")
+  moderation_note String?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -452,4 +462,38 @@ model AdvertisingView {
   account     Account     @relation(fields: [account_id],     references: [id], onDelete: Cascade)
 
   @@map("advertising_views")
+}
+
+/// Réglages globaux de la plateforme (une seule ligne, id = "default"), pilotés depuis la console.
+model PlatformSetting {
+  id                  String   @id @default("default")
+  maintenance_mode    Boolean  @default(false)
+  maintenance_message String   @default("Maaleek fait peau neuve : l'application revient dans quelques instants.")
+  registration_open   Boolean  @default(true)
+  ads_validation      Boolean  @default(false)
+  admin_two_factor    Boolean  @default(false)
+
+  updated_at DateTime @updatedAt
+
+  @@map("platform_settings")
+}
+
+/// Notifications envoyées depuis la console d'administration.
+model AdminBroadcast {
+  id         String   @id @default(uuid())
+  title      String
+  message    String
+  /// all | managers | country | direct
+  audience   String
+  country_id String?
+  account_id String?
+  channel    String   @default("push")
+  recipients Int      @default(0)
+  delivered  Int      @default(0)
+  sent_by    String?
+
+  created_at DateTime @default(now())
+
+  @@index([created_at])
+  @@map("admin_broadcasts")
 }

@@ -1,4 +1,4 @@
-import { Controller, Post, Res, UseGuards, Req, Body, Get, Param, Put } from "@nestjs/common";
+import { Controller, Post, Res, UseGuards, Req, Body, Get, Param, Put, Query } from "@nestjs/common";
 import { EntityType } from "src/core/decorators/entity_type.decorator";
 import { EntityTypeGuard } from "src/core/guards/entity_type.guard";
 import { Response } from "express";
@@ -27,12 +27,22 @@ export class CompanyController {
     }
 
 
+    /** Le gérant (contact) est-il déjà inscrit sur Maaleek ? */
+    @EntityType(['Manager'])
+    @Get('manager-lookup')
+    async managerLookup(@Query('country_id') country_id: string, @Query('number') number: string, @Res() res: Response) {
+        const result = await this.companyFeature.lookupManager(country_id, number);
+        const statusMap: Record<string, number> = { success: 200, bad_request: 400, internal_error: 500 };
+        return res.status(statusMap[result.code] ?? 500).json(result);
+    }
+
     @EntityType(['Manager'])
     @Post('created')
     async createCompany(@Body() context : CreateCompanyContext, @Req() req: Request, @Res() res: Response) {
         const create = await this.companyFeature.createCompany(context);
         const statusMap: Record<string, number> = {
             success: 200,
+            bad_request: 400,
             not_found: 404,
             conflict: 409,
             internal_error: 500,

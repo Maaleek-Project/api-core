@@ -53,7 +53,7 @@ export class AdvertisingRepo implements IAdvertisingRepo {
         const advertisings = await this.prisma.advertising.findMany({
             // Seules les stories encore dans leur fenêtre de 24 h sont diffusées :
             // elles disparaissent à l'heure exacte, sans attendre la tâche planifiée.
-            where: { is_deleted: false, is_active: true, expires_at: { gt: new Date() } },
+            where: { is_deleted: false, is_active: true, moderation: 'approved', expires_at: { gt: new Date() } },
             include: ADVERTISING_INCLUDE,
             orderBy: { created_at: 'desc' },
         });
@@ -81,6 +81,8 @@ export class AdvertisingRepo implements IAdvertisingRepo {
             is_active: advertising.is_active,
             is_deleted: advertising.is_deleted,
             expires_at: advertising.expires_at,
+            moderation: advertising.moderation,
+            moderation_note: advertising.moderation_note,
         };
     }
 
@@ -116,6 +118,8 @@ export class AdvertisingRepo implements IAdvertisingRepo {
             is_active: advertising.is_active,
             is_deleted: advertising.is_deleted,
             expires_at: advertising.expires_at,
+            moderation: advertising.moderation,
+            moderation_note: advertising.moderation_note,
         };
     }
 

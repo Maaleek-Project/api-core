@@ -1,0 +1,207 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { NotificationType } from "@prisma/client";
+import { v4 as uuidv4 } from 'uuid';
+import { NotificationRepo } from "src/app/repo/notification_repo";
+import { ApiResponseUtil } from "src/app/utils/api-response.util";
+import { storyExpiry } from "src/core/domain/advertising/advertising.policy";
+import { isRealFcmToken } from "src/core/domain/network/company_move";
+import { AccountModel } from "src/core/domain/models/account.model";
+import { FirebaseService } from "src/core/services/firebase.service";
+import { PlatformSettingsPatch, PlatformSettingsService } from "src/core/services/platform_settings.service";
+import { SmsService } from "src/core/services/sms.service";
+import { PrismaService } from "src/prisma.service";
+
+export type BroadcastAudience = 'all' | 'managers' | 'country';
+
+/**
+ * Console d'administration : réglages de la plateforme, validation des publicités,
+ * notifications envoyées aux utilisateurs.
+ */
+@Injectable()
+export class ConsoleFeature {
+    private readonly logger = new Logger(ConsoleFeature.name);
+
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly settings: PlatformSettingsService,
+        private readonly notificationRepo: NotificationRepo,
+        private readonly firebaseService: FirebaseService,
+        private readonly smsService: SmsService,
+    ) {}
+
+    // ── Réglages ────────────────────────────────────────────────
+
+    async getSettings() {
+        return ApiResponseUtil.ok(await this.settings.get(), '', 'Réglages de la plateforme .');
+    }
+
+    async updateSettings(patch: PlatformSettingsPatch) {
+        try {
+            if (patch.maintenance_message != null && !patch.maintenance_message.trim()) {
+                return ApiResponseUtil.error('Message requis', 'Le message de maintenance ne peut pas être vide .', 'bad_request');
+            }
+            const saved = await this.settings.update(patch);
+            return ApiResponseUtil.ok(saved, 'Réglages enregistrés', 'Les réglages de la plateforme ont été mis à jour .');
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Impossible d\'enregistrer les réglages .', 'internal_error');
+        }
+    }
+
+    // ── Validation des publicités ───────────────────────────────
+
+    async moderationQueue(status: 'pending' | 'rejected' = 'pending') {
+        const ads = await this.prisma.advertising.findMany({
+            where: { moderation: status, is_deleted: false },
+            orderBy: { created_at: 'asc' },
+            take: 100,
+            include: { company: { select: { id: true, name: true, logo: true } } },
+        });
+        return ApiResponseUtil.ok(ads.map(a => ({
+            id: a.id,
+            title: a.title,
+            description: a.description,
+            type: a.type,
+            link: a.link ?? '',
+            moderation: a.moderation,
+            moderation_note: a.moderation_note,
+            company: a.company,
+            created_at: a.created_at,
+        })), '', 'Publicités à valider .');
+    }
+
+    async moderate(id: string, decision: 'approve' | 'reject', note?: string) {
+        try {
+            const ad = await this.prisma.advertising.findUnique({
+                where: { id },
+                include: { company: { include: { account: { select: { id: true, fcm_token: true } } } } },
+            });
+            if (ad == null || ad.is_deleted) {
+                return ApiResponseUtil.error('', 'Publicité introuvable .', 'not_found');
+            }
+            if (decision === 'reject' && !note?.trim()) {
+                return ApiResponseUtil.error('Motif requis', 'Indiquez le motif du refus : il sera transmis à l\'entreprise .', 'bad_request');
+            }
+
+            const approved = decision === 'approve';
+            await this.prisma.advertising.update({
+                where: { id },
+                data: approved
+                    // La diffusion de 24 h démarre à la validation.
+                    ? { moderation: 'approved', moderation_note: null, is_active: true, expires_at: storyExpiry() }
+                    : { moderation: 'rejected', moderation_note: note!.trim(), is_active: false },
+            });
+
+            const title = approved ? '✅ Publicité validée' : '❌ Publicité refusée';
+            const message = approved
+                ? `« ${ad.title} » est maintenant diffusée pendant 24 h .`
+                : `« ${ad.title} » n'a pas été validée : ${note!.trim()}`;
+            await this.deliver([ad.company.account], title, message);
+
+            return ApiResponseUtil.ok({ id, moderation: approved ? 'approved' : 'rejected' }, title, approved ? 'La publicité est diffusée .' : 'L\'entreprise a été informée du refus .');
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Impossible de traiter cette publicité .', 'internal_error');
+        }
+    }
+
+    // ── Notifications ───────────────────────────────────────────
+
+    /** Notification groupée (push + centre de notifications de l'app). */
+    async broadcast(input: { title: string; message: string; audience: BroadcastAudience; country_id?: string }, sentBy: string) {
+        try {
+            const title = input.title?.trim();
+            const message = input.message?.trim();
+            if (!title || !message) {
+                return ApiResponseUtil.error('Champs manquants', 'Renseignez le titre et le message .', 'bad_request');
+            }
+            if (input.audience === 'country' && !input.country_id) {
+                return ApiResponseUtil.error('Pays requis', 'Choisissez le pays ciblé .', 'bad_request');
+            }
+
+            const where = input.audience === 'managers'
+                ? { locked: false, company: { some: {} } }
+                : { locked: false, entity: { code: 'Customer' }, ...(input.audience === 'country' ? { country_id: input.country_id } : {}) };
+            const accounts = await this.prisma.account.findMany({ where, select: { id: true, fcm_token: true } });
+            if (accounts.length === 0) {
+                return ApiResponseUtil.error('Aucun destinataire', 'Personne ne correspond à cette cible .', 'bad_request');
+            }
+
+            const record = await this.prisma.adminBroadcast.create({
+                data: {
+                    title, message, audience: input.audience, country_id: input.country_id ?? null,
+                    channel: 'push', recipients: accounts.length, sent_by: sentBy,
+                },
+            });
+
+            // Envoi en arrière-plan : la console n'attend pas les milliers de push.
+            this.deliver(accounts, title, message)
+                .then(delivered => this.prisma.adminBroadcast.update({ where: { id: record.id }, data: { delivered } }))
+                .catch(e => this.logger.warn(`Diffusion ${record.id} : ${(e as Error).message}`));
+
+            return ApiResponseUtil.ok({ ...record }, 'Notification envoyée', `Envoi en cours vers ${accounts.length} destinataire(s) .`);
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Impossible d\'envoyer la notification .', 'internal_error');
+        }
+    }
+
+    /** Notification à un utilisateur précis, par push ou par SMS. */
+    async notifyOne(input: { account_id: string; channel: 'push' | 'sms'; title: string; message: string }, sentBy: string) {
+        try {
+            const title = input.title?.trim();
+            const message = input.message?.trim();
+            if (!title || !message) {
+                return ApiResponseUtil.error('Champs manquants', 'Renseignez le titre et le message .', 'bad_request');
+            }
+            const account = await this.prisma.account.findUnique({
+                where: { id: input.account_id },
+                include: { user: true, country: true },
+            });
+            if (account == null) {
+                return ApiResponseUtil.error('', 'Utilisateur introuvable .', 'not_found');
+            }
+
+            let delivered = 0;
+            if (input.channel === 'sms') {
+                const ok = await this.smsService.send(`${account.country.code}${account.user.number}`, `${title} — ${message}`);
+                if (!ok) return ApiResponseUtil.error('SMS non envoyé', 'Le fournisseur SMS n\'a pas accepté le message, réessayez plus tard .', 'internal_error');
+                delivered = 1;
+            } else {
+                delivered = await this.deliver([account], title, message);
+            }
+
+            await this.prisma.adminBroadcast.create({
+                data: { title, message, audience: 'direct', account_id: account.id, channel: input.channel, recipients: 1, delivered, sent_by: sentBy },
+            });
+            const pushNote = input.channel === 'push' && delivered === 0
+                ? ' Elle apparaîtra dans ses notifications (pas de push : application non installée ou notifications désactivées).'
+                : '';
+            return ApiResponseUtil.ok({ delivered }, 'Notification envoyée', `Message transmis à ${account.user.name} .${pushNote}`);
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Impossible d\'envoyer la notification .', 'internal_error');
+        }
+    }
+
+    async broadcastHistory() {
+        const rows = await this.prisma.adminBroadcast.findMany({ orderBy: { created_at: 'desc' }, take: 50 });
+        return ApiResponseUtil.ok(rows, '', 'Historique des notifications .');
+    }
+
+    /** Enregistre la notification dans l'app et envoie les push. Retourne le nombre de push acceptés. */
+    private async deliver(accounts: { id: string; fcm_token: string }[], title: string, message: string): Promise<number> {
+        await this.notificationRepo.saveMany(accounts.map(a => ({
+            id: uuidv4(),
+            account: { id: a.id } as AccountModel,
+            title,
+            message,
+            type: NotificationType.OTHER,
+        })));
+        let delivered = 0;
+        const targets = accounts.filter(a => isRealFcmToken(a.fcm_token));
+        for (let i = 0; i < targets.length; i += 200) {
+            const results = await Promise.allSettled(
+                targets.slice(i, i + 200).map(a => this.firebaseService.toPush(a.fcm_token, title, message)),
+            );
+            delivered += results.filter(r => r.status === 'fulfilled').length;
+        }
+        return delivered;
+    }
+}

@@ -1,4 +1,5 @@
 import { WorkerModel } from "../models/worker.model";
+import { sharesDuring } from "../insights/insights.util";
 
 export class WorkerDtm {
     id : string ;
@@ -16,6 +17,8 @@ export class WorkerDtm {
     joined_at? : Date;
     /** Sortie (si ex-employé). */
     left_at? : Date | null;
+    /** Cartes partagées pendant sa présence dans l'entreprise. */
+    shares : number = 0;
     /** Entreprises précédentes (fiche détaillée uniquement). */
     previous_companies? : { company_id: string; company_name: string; from: Date; to: Date | null }[];
 
@@ -35,10 +38,21 @@ export class WorkerDtm {
         this.company_name = company_name;
     }
 
-    static fromWorkerDtm(worker : WorkerModel) : WorkerDtm {
+    /**
+     * @param shareDates dates des partages du salarié (toutes entreprises confondues) ;
+     *                   seuls ceux réalisés pendant sa présence sont comptés.
+     */
+    static fromWorkerDtm(worker : WorkerModel, shareDates : Date[] = []) : WorkerDtm {
         const dtm = WorkerDtm.base(worker);
         dtm.joined_at = worker.created_at;
         dtm.left_at = worker.state === 'out_of_service' ? worker.updated_at ?? null : null;
+        if (worker.created_at && worker.updated_at) {
+            dtm.shares = sharesDuring(shareDates, {
+                state: worker.state ?? 'in_office',
+                created_at: worker.created_at,
+                updated_at: worker.updated_at,
+            });
+        }
         return dtm;
     }
 

@@ -14,6 +14,9 @@ export class AdvertisingDtm {
     expires_at? : Date | null;
     created_at? : Date;
     updated_at? : Date;
+    /** Validation administrateur : approved | pending | rejected. */
+    moderation? : string;
+    moderation_note? : string | null;
     /** Statistiques (espace entreprise). */
     views? : number;
     unique_views? : number;
@@ -33,6 +36,8 @@ export class AdvertisingDtm {
         dtm.expires_at = advertising.expires_at ?? null;
         dtm.created_at = advertising.created_at;
         dtm.updated_at = advertising.updated_at;
+        dtm.moderation = advertising.moderation ?? 'approved';
+        dtm.moderation_note = advertising.moderation_note ?? null;
         return dtm;
     }
 

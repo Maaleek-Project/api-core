@@ -94,6 +94,22 @@ export class FirebaseService implements OnModuleInit {
         });
     }
 
+    /** Lecture groupée (getAll, par paquets de 100). Les documents absents sont ignorés. */
+    async getMany(collection : string, ids : string[]) : Promise<Map<string, any>> {
+        const result = new Map<string, any>();
+        const unique = [...new Set(ids.filter(Boolean))];
+        for (let i = 0; i < unique.length; i += 100) {
+            const refs = unique.slice(i, i + 100).map(id => this.database.collection(collection).doc(id));
+            try {
+                const docs = await this.database.getAll(...refs);
+                for (const doc of docs) if (doc.exists) result.set(doc.id, doc.data());
+            } catch (e) {
+                // Firestore indisponible : on renvoie ce qui a pu être lu.
+            }
+        }
+        return result;
+    }
+
     async get(collection : string, id : string) : Promise<any> {
         return await this.database.collection(collection).doc(id).get().then(function(doc) {
             if (doc.exists) {

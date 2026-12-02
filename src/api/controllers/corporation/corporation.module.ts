@@ -1,3 +1,7 @@
+import { PlatformSettingsService } from "src/core/services/platform_settings.service";
+import { ShareRepo } from "src/app/repo/share_repo";
+import { NetworkNotifier } from "src/app/features/shared/network_notifier";
+import { NotificationRepo } from "src/app/repo/notification_repo";
 import { DashboardController } from "./dashboard.controller";
 import { DashboardRepo } from "src/app/repo/dashboard_repo";
 import { DashboardFeature } from "src/app/features/manager/dashboard.feature";
@@ -27,6 +31,7 @@ import { BusinessCardRepo } from "src/app/repo/business_card_repo"
     imports: [],
     controllers: [WorkerController, SettingController, AdvertisingController, DashboardController],
     providers: [
+        PlatformSettingsService,
         AccountRepo,
         UserRepo,
         CompanyRepo,
@@ -34,6 +39,9 @@ import { BusinessCardRepo } from "src/app/repo/business_card_repo"
         WorkerRepo,
         PrismaService,
         WorkerFeature,
+        ShareRepo,
+        NetworkNotifier,
+        NotificationRepo,
         AuthentificationService,
         FirebaseService,
         R2Service,

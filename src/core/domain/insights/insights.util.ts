@@ -31,3 +31,12 @@ export function dailySeries(dates: Date[], since: Date, days: number): { date: s
         return { date: day, count: counts.get(day) ?? 0 };
     });
 }
+
+/**
+ * Partages effectués par un employé PENDANT sa présence dans l'entreprise
+ * (de son arrivée à son départ, ou jusqu'à aujourd'hui s'il est en poste).
+ */
+export function sharesDuring(shareDates: Date[], w: WorkerPeriod): number {
+    const end = w.state === 'in_office' ? null : w.updated_at;
+    return shareDates.filter(d => d >= w.created_at && (end == null || d <= end)).length;
+}
