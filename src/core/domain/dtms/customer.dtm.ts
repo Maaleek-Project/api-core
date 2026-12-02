@@ -20,6 +20,8 @@ export class CustomerDtm {
     /** Partages restants (stock Firestore de l'app) ; null si le suivi n'existe pas encore. */
     remaining_point : number | null;
     is_locked : boolean ;
+    /** Date de création du compte. */
+    created_at : Date | null = null;
     histories : {
         id : string ;
         status : string;
@@ -72,6 +74,12 @@ export class CustomerDtm {
 
     /** @param remainingPoint stock de partages lu dans Firestore (business_card_trackings). */
     static fromCustomerDtm(customer: AccountDtm, remainingPoint: number | null = null): CustomerDtm {
+        const dtm = CustomerDtm.build(customer, remainingPoint);
+        dtm.created_at = customer.created_at ?? null;
+        return dtm;
+    }
+
+    private static build(customer: AccountDtm, remainingPoint: number | null): CustomerDtm {
         const offer = customer.user.card?.offer;
         
 

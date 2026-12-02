@@ -1,3 +1,4 @@
+import { GrowthRepo } from "src/app/repo/growth_repo";
 import { ReminderRepo } from "src/app/repo/reminder_repo";
 import { AdminConsoleController } from "./admin_console.controller";
 import { ConsoleFeature } from "src/app/features/administrator/console.feature";
@@ -40,6 +41,7 @@ import { FirebaseService } from "src/core/services/firebase.service";
     ],
     providers: [
         ReminderRepo,
+        GrowthRepo,
         PlatformSettingsService,
         AccountRepo,
         UserRepo,

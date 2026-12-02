@@ -26,6 +26,8 @@ export class CompanyDtm {
     shares : number = 0;
     /** Total des relances faites par les employés pendant leur présence. */
     reminders : number = 0;
+    /** Cartes de visite rattachées à l'entreprise (collaborateurs en poste). */
+    cards : number = 0;
     details : {
         employees : WorkerDtm[],
         advertisements : AdvertisingDtm[],

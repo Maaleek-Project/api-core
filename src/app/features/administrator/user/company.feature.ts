@@ -44,11 +44,17 @@ export class CompanyFeature {
         const companies = await this.companyRepo.findAllCompanies();
         // Une seule requête pour les partages de tous les employés (actuels et anciens).
         const accountIds = companies.flatMap(c => c.worker?.map(w => w.account.id) ?? []);
-        const [shares, reminders] = await Promise.all([
+        const [shares, reminders, cardCounts] = await Promise.all([
             this.shareRepo.datesBySenders(accountIds),
             this.reminderRepo.datesByAccounts(accountIds),
+            this.prisma.businessCard.groupBy({ by: ['company_id'], where: { company_id: { not: null } }, _count: { _all: true } }),
         ]);
-        return ApiResponseUtil.ok(companies.map(company => CompanyDtm.fromCompanyDtm(company, shares, reminders)), '', 'Companies listed 🎉 .');
+        const cards = new Map(cardCounts.map(c => [c.company_id, c._count._all]));
+        return ApiResponseUtil.ok(companies.map(company => {
+            const dtm = CompanyDtm.fromCompanyDtm(company, shares, reminders);
+            dtm.cards = cards.get(company.id) ?? 0;
+            return dtm;
+        }), '', 'Companies listed 🎉 .');
     }
 
     /** Compte Maaleek correspondant à un numéro (même logique que la connexion). */

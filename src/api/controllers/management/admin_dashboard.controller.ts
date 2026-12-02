@@ -29,6 +29,28 @@ export class AdminDashboardController {
     }
 
     @EntityType(['Manager'])
+    @Get('growth')
+    async growth(@Query('filter') filter: string, @Query('from') from: string, @Query('to') to: string, @Res() res: Response) {
+        const f = ['month', 'year', 'custom'].includes(filter) ? (filter as 'month' | 'year' | 'custom') : 'week';
+        const result = await this.feature.growthChart(f, from, to);
+        return res.status(STATUS[result.code] ?? 500).json(result);
+    }
+
+    @EntityType(['Manager'])
+    @Get('growth-kpis')
+    async growthKpis(@Res() res: Response) {
+        const result = await this.feature.growthKpis();
+        return res.status(STATUS[result.code] ?? 500).json(result);
+    }
+
+    @EntityType(['Manager'])
+    @Get('cards-by-company')
+    async cardsByCompany(@Res() res: Response) {
+        const result = await this.feature.cardsByCompany();
+        return res.status(STATUS[result.code] ?? 500).json(result);
+    }
+
+    @EntityType(['Manager'])
     @Get('new-users')
     async newUsers(@Query('days') days: string, @Res() res: Response) {
         const result = await this.feature.newUsers(parseInt(days, 10) || 7);

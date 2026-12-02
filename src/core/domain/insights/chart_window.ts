@@ -1,7 +1,7 @@
 const DAY = 86400000;
 export const MAX_CHART_DAYS = 366;
 
-export type ChartFilter = 'week' | 'month' | 'custom';
+export type ChartFilter = 'week' | 'month' | 'year' | 'custom';
 
 /** Début de journée UTC. */
 function startOfDay(d: Date): Date {
@@ -10,14 +10,14 @@ function startOfDay(d: Date): Date {
 
 /**
  * Fenêtre de dates d'un graphique : `since` (inclus) → `until` (exclu), `days` jours.
- * week = 7 derniers jours, month = 30 derniers jours, custom = from → to (YYYY-MM-DD, inclus).
+ * week = 7 derniers jours, month = 30 derniers jours, year = 365 jours, custom = from → to (YYYY-MM-DD, inclus).
  * Retourne null si la période personnalisée est invalide.
  */
 export function chartWindow(filter: ChartFilter | string, now: Date, from?: string, to?: string):
     { since: Date; until: Date; days: number } | null {
     const tomorrow = new Date(startOfDay(now).getTime() + DAY);
     if (filter !== 'custom') {
-        const days = filter === 'month' ? 30 : 7;
+        const days = filter === 'year' ? 365 : filter === 'month' ? 30 : 7;
         return { since: new Date(tomorrow.getTime() - days * DAY), until: tomorrow, days };
     }
     const isDate = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v));
