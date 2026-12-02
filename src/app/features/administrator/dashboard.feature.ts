@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ShareRepo } from "src/app/repo/share_repo";
+import { ReminderRepo } from "src/app/repo/reminder_repo";
 import { AdvertisingViewRepo } from "src/app/repo/advertising_view_repo";
 import { ApiResponseUtil } from "src/app/utils/api-response.util";
 import { chartWindow, ChartFilter } from "src/core/domain/insights/chart_window";
@@ -19,6 +20,7 @@ export class AdminDashboardFeature {
         private readonly prisma: PrismaService,
         private readonly shareRepo: ShareRepo,
         private readonly advertisingViewRepo: AdvertisingViewRepo,
+        private readonly reminderRepo: ReminderRepo,
     ) {}
 
     /** Totaux + variation des créations sur 30 jours glissants vs les 30 précédents. */
@@ -35,7 +37,8 @@ export class AdminDashboardFeature {
             const ads = { is_deleted: false };
 
             const [users, usersNew, usersPrev, companies, companiesNew, companiesPrev, shares, sharesNew, sharesPrev,
-                   activeAds, adsNew, adsPrev, users7, companies7, ads7, pendingAds] =
+                   activeAds, adsNew, adsPrev, users7, companies7, ads7, pendingAds,
+                   reminders, remindersNew, remindersPrev] =
                 await Promise.all([
                     this.prisma.account.count({ where: customers }),
                     this.prisma.account.count({ where: { ...customers, ...period(last30, now) } }),
@@ -53,6 +56,9 @@ export class AdminDashboardFeature {
                     this.prisma.company.count({ where: period(last7, now) }),
                     this.prisma.advertising.count({ where: { ...ads, ...period(last7, now) } }),
                     this.prisma.advertising.count({ where: { is_deleted: false, moderation: 'pending' } }),
+                    this.reminderRepo.count(),
+                    this.reminderRepo.count(last30, now),
+                    this.reminderRepo.count(prev30, last30),
                 ]);
 
             const kpi = (value: number, current: number, previous: number) =>
@@ -64,6 +70,8 @@ export class AdminDashboardFeature {
                 card_shares: kpi(shares, sharesNew, sharesPrev),
                 // Stories en cours de diffusion ; la variation porte sur les publications.
                 active_ads: kpi(activeAds, adsNew, adsPrev),
+                // Prises de contact lancées depuis l'app (appel, SMS, e-mail…).
+                reminders: kpi(reminders, remindersNew, remindersPrev),
                 last_7_days: { users: users7, companies: companies7, ads: ads7 },
                 pending_ads: pendingAds,
             }, '', 'Indicateurs 🎉 .');

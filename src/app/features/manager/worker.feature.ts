@@ -22,6 +22,7 @@ import { PrismaService } from "src/prisma.service";
 import { CustomerDtm } from "src/core/domain/dtms/customer.dtm";
 import { NetworkNotifier } from "src/app/features/shared/network_notifier";
 import { ShareRepo } from "src/app/repo/share_repo";
+import { ReminderRepo } from "src/app/repo/reminder_repo";
 
 @Injectable()
 export class WorkerFeature {
@@ -38,6 +39,7 @@ export class WorkerFeature {
         private readonly firebaseService: FirebaseService,
         private readonly networkNotifier: NetworkNotifier,
         private readonly shareRepo: ShareRepo,
+        private readonly reminderRepo: ReminderRepo,
     ) {}
 
     async addWorker(context: CreateWorkerContext, accountDtm: AccountDtm): Promise<ApiResponse<WorkerDtm>> {
@@ -186,8 +188,10 @@ export class WorkerFeature {
         }
 
         const workers = await this.workerRepo.findByCompany(state,company.id);
-        const shares = await this.shareRepo.datesBySenders(workers.map(w => w.account.id));
-        return ApiResponseUtil.ok(workers.map(worker => WorkerDtm.fromWorkerDtm(worker, shares.get(worker.account.id))), '', 'Workers listed 🎉 .');
+        const ids = workers.map(w => w.account.id);
+        const [shares, reminders] = await Promise.all([this.shareRepo.datesBySenders(ids), this.reminderRepo.datesByAccounts(ids)]);
+        return ApiResponseUtil.ok(workers.map(worker =>
+            WorkerDtm.fromWorkerDtm(worker, shares.get(worker.account.id), reminders.get(worker.account.id))), '', 'Workers listed 🎉 .');
     }
 
     /** Employé appartenant à l'entreprise connectée, sinon `null`. */
@@ -275,8 +279,9 @@ export class WorkerFeature {
             if (owned == null) {
                 return ApiResponseUtil.error('', 'Worker not found .', 'not_found');
             }
-            const shares = await this.shareRepo.datesBySenders([owned.worker.account.id]);
-            const dtm = WorkerDtm.fromWorkerDtm(owned.worker, shares.get(owned.worker.account.id));
+            const id = owned.worker.account.id;
+            const [shares, reminders] = await Promise.all([this.shareRepo.datesBySenders([id]), this.reminderRepo.datesByAccounts([id])]);
+            const dtm = WorkerDtm.fromWorkerDtm(owned.worker, shares.get(id), reminders.get(id));
             const history = await this.workerRepo.findHistory(owned.worker.account.id, owned.company.id);
             dtm.previous_companies = history.map(h => ({
                 company_id: h.company_id,

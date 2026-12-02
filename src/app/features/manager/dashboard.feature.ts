@@ -1,3 +1,6 @@
+import { ReminderRepo } from "src/app/repo/reminder_repo";
+import { ShareRepo } from "src/app/repo/share_repo";
+import { sharesDuring } from "src/core/domain/insights/insights.util";
 import { Injectable } from "@nestjs/common";
 import { activeAt, dailySeries, trend } from "src/core/domain/insights/insights.util";
 import { CompanyRepo } from "src/app/repo/company_repo";
@@ -14,6 +17,8 @@ export type ActivityType = 'employee_joined' | 'employee_left' | 'ad_created' | 
 export class DashboardFeature {
 
     constructor(
+        private readonly reminderRepo: ReminderRepo,
+        private readonly shareRepo: ShareRepo,
         private readonly companyRepo: CompanyRepo,
         private readonly repo: DashboardRepo,
     ) {}
@@ -55,6 +60,17 @@ export class DashboardFeature {
             const viewsLast30 = recentViews.filter(d => d.getTime() >= cut).length;
             const viewsPrev30 = recentViews.length - viewsLast30;
 
+            // Relances des employés pendant leur présence : 30 derniers jours vs les 30 précédents.
+            const accountIds = workers.map(w => w.account_id);
+            const [reminderDates, shareDates] = await Promise.all([
+                this.reminderRepo.datesByAccounts(accountIds),
+                this.shareRepo.datesBySenders(accountIds),
+            ]);
+            const during = workers.flatMap(w => (reminderDates.get(w.account_id) ?? []).filter(d => sharesDuring([d], w) === 1));
+            const totalShares = workers.reduce((sum, w) => sum + sharesDuring(shareDates.get(w.account_id) ?? [], w), 0);
+            const remindersLast30 = during.filter(d => d.getTime() >= cut).length;
+            const remindersPrev30 = during.filter(d => d.getTime() < cut && d.getTime() >= cut - 30 * DAY).length;
+
             const top = visibleAds
                 .map(a => ({ title: a.title, views: viewsByAd.get(a.id) ?? 0 }))
                 .sort((a, b) => b.views - a.views)[0];
@@ -68,11 +84,16 @@ export class DashboardFeature {
                 total_ad_views: totalViews,
                 new_employees_this_month: workers.filter(w => w.created_at >= monthStart).length,
                 top_ad: top && top.views > 0 ? top : null,
+                total_reminders: during.length,
+                total_shares: totalShares,
+                reminders_last_30_days: remindersLast30,
                 trends: {
                     // Employés actifs aujourd'hui vs il y a 30 jours.
                     active_employees: trend(active, activeMonthAgo),
                     // Vues des 30 derniers jours vs les 30 précédents.
                     ad_views: trend(viewsLast30, viewsPrev30),
+                    // Relances des 30 derniers jours vs les 30 précédents.
+                    reminders: trend(remindersLast30, remindersPrev30),
                 },
             }, '', 'Indicateurs récupérés .');
         } catch (e) {

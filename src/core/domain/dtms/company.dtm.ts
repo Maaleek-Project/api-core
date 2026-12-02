@@ -24,6 +24,8 @@ export class CompanyDtm {
     susbcribers : number;
     /** Total des cartes partagées par les employés pendant leur présence dans l'entreprise. */
     shares : number = 0;
+    /** Total des relances faites par les employés pendant leur présence. */
+    reminders : number = 0;
     details : {
         employees : WorkerDtm[],
         advertisements : AdvertisingDtm[],
@@ -70,8 +72,9 @@ export class CompanyDtm {
     }
 
     /** @param shares dates des partages par compte (cf. ShareRepo.datesBySenders) ; optionnel. */
-    static fromCompanyDtm(company: CompanyModel, shares?: Map<string, Date[]>): CompanyDtm {
-        const toWorker = (w: WorkerModel) => WorkerDtm.fromWorkerDtm(w, shares?.get(w.account.id) ?? []);
+    static fromCompanyDtm(company: CompanyModel, shares?: Map<string, Date[]>, reminders?: Map<string, Date[]>): CompanyDtm {
+        const toWorker = (w: WorkerModel) =>
+            WorkerDtm.fromWorkerDtm(w, shares?.get(w.account.id) ?? [], reminders?.get(w.account.id) ?? []);
         const employees = company.worker?.filter(w => w.state === 'in_office').map(toWorker) ?? [];
         const former = company.worker?.filter(w => w.state === 'out_of_service').map(toWorker) ?? [];
 
@@ -98,6 +101,7 @@ export class CompanyDtm {
             company.created_at
         );
         dtm.shares = [...employees, ...former].reduce((sum, w) => sum + w.shares, 0);
+        dtm.reminders = [...employees, ...former].reduce((sum, w) => sum + w.reminders, 0);
         return dtm;
     }
 }

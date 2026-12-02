@@ -18,6 +18,7 @@ import { FirebaseService } from "src/core/services/firebase.service";
 import { NotificationType } from "@prisma/client";
 import { NotificationModel } from "src/core/domain/models/notification.model";
 import { ShareRepo } from "src/app/repo/share_repo";
+import { ReminderRepo } from "src/app/repo/reminder_repo";
 import { SmsService } from "src/core/services/sms.service";
 import { managerEligibility, newManagerSms } from "src/core/domain/company/manager_onboarding";
 import { CountryModel } from "src/core/domain/models/country.model";
@@ -36,15 +37,18 @@ export class CompanyFeature {
         private readonly firebaseService: FirebaseService,
         private readonly shareRepo: ShareRepo,
         private readonly smsService: SmsService,
+        private readonly reminderRepo: ReminderRepo,
     ) {}
 
     async listing(): Promise<ApiResponse<CompanyDtm[]>> {
         const companies = await this.companyRepo.findAllCompanies();
         // Une seule requête pour les partages de tous les employés (actuels et anciens).
-        const shares = await this.shareRepo.datesBySenders(
-            companies.flatMap(c => c.worker?.map(w => w.account.id) ?? [])
-        );
-        return ApiResponseUtil.ok(companies.map(company => CompanyDtm.fromCompanyDtm(company, shares)), '', 'Companies listed 🎉 .');
+        const accountIds = companies.flatMap(c => c.worker?.map(w => w.account.id) ?? []);
+        const [shares, reminders] = await Promise.all([
+            this.shareRepo.datesBySenders(accountIds),
+            this.reminderRepo.datesByAccounts(accountIds),
+        ]);
+        return ApiResponseUtil.ok(companies.map(company => CompanyDtm.fromCompanyDtm(company, shares, reminders)), '', 'Companies listed 🎉 .');
     }
 
     /** Compte Maaleek correspondant à un numéro (même logique que la connexion). */

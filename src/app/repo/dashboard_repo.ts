@@ -13,6 +13,7 @@ export class DashboardRepo {
             where: { company_id },
             select: {
                 id: true,
+                account_id: true,
                 state: true,
                 created_at: true,
                 updated_at: true,

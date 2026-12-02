@@ -1,3 +1,4 @@
+import { ReminderRepo } from "src/app/repo/reminder_repo";
 import { PlatformSettingsService } from "src/core/services/platform_settings.service";
 import { ShareRepo } from "src/app/repo/share_repo";
 import { NetworkNotifier } from "src/app/features/shared/network_notifier";
@@ -31,6 +32,7 @@ import { BusinessCardRepo } from "src/app/repo/business_card_repo"
     imports: [],
     controllers: [WorkerController, SettingController, AdvertisingController, DashboardController],
     providers: [
+        ReminderRepo,
         PlatformSettingsService,
         AccountRepo,
         UserRepo,

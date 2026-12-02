@@ -1,3 +1,4 @@
+import { ReminderRepo } from "src/app/repo/reminder_repo";
 import { AdminConsoleController } from "./admin_console.controller";
 import { ConsoleFeature } from "src/app/features/administrator/console.feature";
 import { PlatformSettingsService } from "src/core/services/platform_settings.service";
@@ -38,6 +39,7 @@ import { FirebaseService } from "src/core/services/firebase.service";
         AdminConsoleController
     ],
     providers: [
+        ReminderRepo,
         PlatformSettingsService,
         AccountRepo,
         UserRepo,
