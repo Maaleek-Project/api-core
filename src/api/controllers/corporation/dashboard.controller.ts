@@ -12,7 +12,7 @@ export class DashboardController {
     constructor(private readonly feature: DashboardFeature) {}
 
     private static send(res: Response, result: { code: string }) {
-        const statusMap: Record<string, number> = { success: 200, not_found: 404, internal_error: 500 };
+        const statusMap: Record<string, number> = { success: 200, bad_request: 400, unauthorized: 401, conflict: 409, not_found: 404, internal_error: 500 };
         return res.status(statusMap[result.code] ?? 500).json(result);
     }
 

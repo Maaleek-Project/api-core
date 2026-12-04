@@ -35,12 +35,12 @@ export class SetupController {
     async createProvider(@Body() context : CreatePaymentProviderContext, @UploadedFile() cover: Express.Multer.File, @Res() res: Response) {
         const create = await this.provider.createProvider(context, cover);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[create.code] ;
+        const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
     }
 
@@ -49,11 +49,11 @@ export class SetupController {
     async toogleProviderStatus(@Param('provider_id') provider_id : string, @Res() res: Response) {
         const create = await this.provider.toogleProviderStatus(provider_id);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[create.code] ;
+        const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
     }
 
@@ -62,11 +62,11 @@ export class SetupController {
     async getProviders(@Res() res: Response) {
         const providers = await this.provider.listing();
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[providers.code] ;
+        const status = statusMap[providers.code] ?? 500;
         return res.status(status).json(providers);
     }
 
@@ -75,12 +75,12 @@ export class SetupController {
     async createCountry(@Body() context : CreateCountryContext, @Res() res: Response) {
         const create = await this.country.createCountry(context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[create.code] ;
+        const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
     }
 
@@ -89,11 +89,11 @@ export class SetupController {
     async toogleCountryStatus(@Param('country_id') country_id : string, @Res() res: Response) {
         const create = await this.country.toogleCountryStatus(country_id);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[create.code] ;
+        const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
     }
 
@@ -109,11 +109,11 @@ export class SetupController {
     async createOffer(@Body() context : CreateOfferContext, @Res() res: Response) {
         const create = await this.offer.createOffer(context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, not_found: 404, bad_request: 400, unauthorized: 401,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[create.code] ;
+        const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
     }
 
@@ -122,11 +122,11 @@ export class SetupController {
     async toogleOfferStatus(@Param('offer_id') offer_id : string, @Res() res: Response) {
         const create = await this.offer.toogleOfferStatus(offer_id);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[create.code] ;
+        const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
     }
 
@@ -135,11 +135,11 @@ export class SetupController {
     async getOffers(@Res() res: Response) {
         const offers = await this.offer.getOffers();
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[offers.code] ;
+        const status = statusMap[offers.code] ?? 500;
         return res.status(status).json(offers);
     }   
     

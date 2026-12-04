@@ -32,12 +32,12 @@ export class AdvertisingController {
         const account = req['user'];
         const result = await this.feature.createAdvertising(account, context, media);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, unauthorized: 401, conflict: 409,
             bad_request: 400,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[result.code] || 500;
+        const status = statusMap[result.code] ?? 500;
         return res.status(status).json(result);
     }
 
@@ -47,11 +47,11 @@ export class AdvertisingController {
         const account = req['user'] 
         const listing = await this.feature.listingAdvertisings(account);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[listing.code] || 500;
+        const status = statusMap[listing.code] ?? 500;
         return res.status(status).json(listing);
     }
 
@@ -61,11 +61,11 @@ export class AdvertisingController {
         const account = req['user'] 
         const advertising = await this.feature.toogleAdvertising(id, account);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[advertising.code] || 500;
+        const status = statusMap[advertising.code] ?? 500;
         return res.status(status).json(advertising);
     }
 
@@ -75,11 +75,11 @@ export class AdvertisingController {
         const account = req['user']
         const advertising = await this.feature.deleteAdvertising(id, account);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[advertising.code] || 500;
+        const status = statusMap[advertising.code] ?? 500;
         return res.status(status).json(advertising);
     }
 
@@ -103,11 +103,11 @@ export class AdvertisingController {
         const account = req['user'];
         const result = await this.feature.recordView(account.id, id);
         const statusMap: Record<string, number> = {
-            success      : 200,
+            success      : 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found    : 404,
             internal_error: 500,
         };
-        return res.status(statusMap[result.code] || 500).json(result);
+        return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
     @EntityType(['Customer', 'Company', 'Manager'])
@@ -115,10 +115,10 @@ export class AdvertisingController {
     async listingAllByCompany(@Req() req: Request, @Res() res: Response) {
         const result = await this.feature.listingAllByCompany(req['user'].id);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, not_found: 404, bad_request: 400, unauthorized: 401, conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[result.code] || 500;
+        const status = statusMap[result.code] ?? 500;
         return res.status(status).json(result);
     }
 

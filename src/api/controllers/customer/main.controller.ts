@@ -19,7 +19,7 @@ export class MainController {
     ) {}
 
     private static send(res: Response, result: { code: string }) {
-        const statusMap: Record<string, number> = { success: 200, unauthorized: 401, not_found: 404, conflict: 409, internal_error: 500 };
+        const statusMap: Record<string, number> = { success: 200, bad_request: 400, unauthorized: 401, not_found: 404, conflict: 409, internal_error: 500 };
         return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
@@ -73,9 +73,9 @@ export class MainController {
     async userNotifications(@Req() req: Request, @Res() res: Response) {
         const notifications = await this.feature.userNotifications(AccountDtm.fromAccountDtm(req['user']));
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, internal_error: 500, not_found: 404, bad_request: 400, unauthorized: 401, conflict: 409,
         };
-        const status = statusMap[notifications.code] ;
+        const status = statusMap[notifications.code] ?? 500;
         return res.status(status).json(notifications);
     }
 
@@ -84,9 +84,9 @@ export class MainController {
     async companyListing(@Req() req: Request, @Res() res: Response) {
         const companies = await this.feature.companyListing(AccountDtm.fromAccountDtm(req['user']));
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, internal_error: 500, not_found: 404, bad_request: 400, unauthorized: 401, conflict: 409,
         };
-        const status = statusMap[companies.code] ;
+        const status = statusMap[companies.code] ?? 500;
         return res.status(status).json(companies);
     }
 
@@ -95,11 +95,11 @@ export class MainController {
     async deleteNotification(@Req() req: Request, @Query('id') context: string, @Res() res: Response) {
         const deleteNotification = await this.feature.deleteNotification(AccountDtm.fromAccountDtm(req['user']), context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[deleteNotification.code] ;
+        const status = statusMap[deleteNotification.code] ?? 500;
         return res.status(status).json(deleteNotification);
     }
 
@@ -108,10 +108,10 @@ export class MainController {
     async deleteAllNotifications(@Req() req: Request, @Res() res: Response) {
         const deleted = await this.feature.deleteAllNotifications(AccountDtm.fromAccountDtm(req['user']));
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, not_found: 404, bad_request: 400, unauthorized: 401, conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[deleted.code] ;
+        const status = statusMap[deleted.code] ?? 500;
         return res.status(status).json(deleted);
     }
 
@@ -120,11 +120,11 @@ export class MainController {
     async readedNotification(@Req() req: Request, @Query('id') context: string, @Res() res: Response) {
         const readedNotification = await this.feature.readedNotification(AccountDtm.fromAccountDtm(req['user']), context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[readedNotification.code] ;
+        const status = statusMap[readedNotification.code] ?? 500;
         return res.status(status).json(readedNotification);
     }
 
@@ -135,12 +135,12 @@ export class MainController {
     async exchangeRequest(@Req() req: Request, @Body() context: ExchangeRequestContext, @Res() res: Response) {
         const exchangeRequest = await this.feature.exchangeRequest(context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, not_found: 404, bad_request: 400,
             unauthorized: 401,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[exchangeRequest.code] ;
+        const status = statusMap[exchangeRequest.code] ?? 500;
         return res.status(status).json(exchangeRequest);
     }
 
@@ -149,11 +149,11 @@ export class MainController {
     async refreshToken(@Req() req: Request, @Body() context: RefreshTokenContext, @Res() res: Response) {
         const refreshToken = await this.feature.refreshToken(AccountDtm.fromAccountDtm(req['user']), context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, not_found: 404, bad_request: 400, conflict: 409,
             unauthorized: 401,
             internal_error: 500,
         };
-        const status = statusMap[refreshToken.code] ;
+        const status = statusMap[refreshToken.code] ?? 500;
         return res.status(status).json(refreshToken);
     }
 
@@ -162,12 +162,12 @@ export class MainController {
     async responseExchangeRequest(@Req() req: Request, @Body() context: ExchangeResponseContext, @Res() res: Response) {
         const responseExchangeRequest = await this.feature.responseExchangeRequest(AccountDtm.fromAccountDtm(req['user']), context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, conflict: 409,
             unauthorized: 401,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[responseExchangeRequest.code] ;
+        const status = statusMap[responseExchangeRequest.code] ?? 500;
         return res.status(status).json(responseExchangeRequest);
     }
 
@@ -177,7 +177,7 @@ export class MainController {
     async progress(@Req() req: Request, @Res() res: Response) {
         const result = await this.gamification.progress(req['user'].id);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, not_found: 404, bad_request: 400, unauthorized: 401, conflict: 409,
             internal_error: 500,
         };
         return res.status(statusMap[result.code] ?? 500).json(result);
@@ -188,7 +188,7 @@ export class MainController {
     async reciprocalExchange(@Req() req: Request, @Body() context: ReciprocalExchangeContext, @Res() res: Response) {
         const result = await this.feature.reciprocalExchange(AccountDtm.fromAccountDtm(req['user']), context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, conflict: 409,
             unauthorized: 401,
             not_found: 404,
             internal_error: 500,
@@ -201,11 +201,11 @@ export class MainController {
     async businessCardReceived(@Req() req: Request, @Res() res: Response) {
         const businessCardReceived = await this.feature.businessCardReceived(AccountDtm.fromAccountDtm(req['user']));
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, not_found: 404, bad_request: 400, conflict: 409,
             unauthorized: 401,
             internal_error: 500,
         };
-        const status = statusMap[businessCardReceived.code] ;
+        const status = statusMap[businessCardReceived.code] ?? 500;
         return res.status(status).json(businessCardReceived);
     }
 
@@ -214,11 +214,11 @@ export class MainController {
     async touchBusinessCard(@Req() req: Request, @Body() context: TouchBusinessCardContext, @Res() res: Response) {
         const result = await this.feature.touchBusinessCard(AccountDtm.fromAccountDtm(req['user']), context);
         const statusMap: Record<string, number> = {
-            success      : 200,
+            success      : 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found    : 404,
             internal_error: 500,
         };
-        return res.status(statusMap[result.code] || 500).json(result);
+        return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
     /** Scan du QR code d'une entreprise : abonnement (idempotent). */
@@ -227,7 +227,7 @@ export class MainController {
     async companySubscribe(@Req() req: Request, @Param('company_id') company_id : string, @Res() res: Response) {
         const result = await this.feature.companySubscribe(AccountDtm.fromAccountDtm(req['user']), company_id);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, conflict: 409,
             unauthorized: 401,
             not_found: 404,
             internal_error: 500,
@@ -240,12 +240,12 @@ export class MainController {
     async companyToggleSubscription(@Req() req: Request,  @Param('company_id') company_id : string, @Res() res: Response) {
         const companyToggleSubscription = await this.feature.companyToggleSubscription(AccountDtm.fromAccountDtm(req['user']), company_id);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, conflict: 409,
             unauthorized: 401,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[companyToggleSubscription.code] ;
+        const status = statusMap[companyToggleSubscription.code] ?? 500;
         return res.status(status).json(companyToggleSubscription);
     }
 }

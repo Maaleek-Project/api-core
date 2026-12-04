@@ -14,11 +14,11 @@ export class ResourceController {
     async getCountries(@Res() res: Response) {
         const countries = await this.feature.getCountries();
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, internal_error: 500, bad_request: 400, conflict: 409,
             unauthorized: 401,
             not_found: 404,
         };
-        const status = statusMap[countries.code] ;
+        const status = statusMap[countries.code] ?? 500;
         return res.status(status).json(countries);
     }
 
@@ -26,11 +26,11 @@ export class ResourceController {
     async getEntities(@Res() res: Response) {
         const entities = await this.feature.getEntities();
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, internal_error: 500, bad_request: 400, conflict: 409,
             unauthorized: 401,
             not_found: 404,
         };
-        const status = statusMap[entities.code] ;
+        const status = statusMap[entities.code] ?? 500;
         return res.status(status).json(entities);
     }
 

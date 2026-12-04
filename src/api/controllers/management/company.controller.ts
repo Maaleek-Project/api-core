@@ -18,11 +18,11 @@ export class CompanyController {
     async listing(@Req() req: Request, @Res() res: Response) {
         const listing = await this.companyFeature.listing();
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[listing.code] ;
+        const status = statusMap[listing.code] ?? 500;
         return res.status(status).json(listing);
     }
 
@@ -32,7 +32,7 @@ export class CompanyController {
     @Get('manager-lookup')
     async managerLookup(@Query('country_id') country_id: string, @Query('number') number: string, @Res() res: Response) {
         const result = await this.companyFeature.lookupManager(country_id, number);
-        const statusMap: Record<string, number> = { success: 200, bad_request: 400, internal_error: 500 };
+        const statusMap: Record<string, number> = { success: 200, not_found: 404, unauthorized: 401, conflict: 409, bad_request: 400, internal_error: 500 };
         return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
@@ -41,13 +41,13 @@ export class CompanyController {
     async createCompany(@Body() context : CreateCompanyContext, @Req() req: Request, @Res() res: Response) {
         const create = await this.companyFeature.createCompany(context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, unauthorized: 401,
             bad_request: 400,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[create.code] ;
+        const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
     }
 
@@ -56,12 +56,12 @@ export class CompanyController {
     async toogleLock(@Param('company_id') company_id: string, @Req() req: Request, @Res() res: Response) {
         const create = await this.companyFeature.toogleLock(company_id);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[create.code] ;
+        const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
     }
 

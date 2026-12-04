@@ -23,12 +23,12 @@ export class UserController {
     async updatePassword(@Req() req: Request, @Body() context: UpdatePasswordContext, @Res() res: Response) {
         const update = await this.feature.updatePassword(AccountDtm.fromAccountDtm(req['user']), context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[update.code] ;
+        const status = statusMap[update.code] ?? 500;
         return res.status(status).json(update);
     }
 
@@ -45,12 +45,12 @@ export class UserController {
     async updateCustomer(@Req() req: Request, @Body() context: UpdateCustomerContext, @UploadedFile() avatar: Express.Multer.File, @Res() res: Response) {
         const update = await this.feature.updateCustomerInfo(AccountDtm.fromAccountDtm(req['user']), context, avatar);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[update.code] ;
+        const status = statusMap[update.code] ?? 500;
         return res.status(status).json(update);
     }
 
@@ -59,12 +59,12 @@ export class UserController {
     async updateBusinessCard(@Req() req: Request, @Body() context: UpdateBusinessCardContext, @Res() res: Response) {
         const update = await this.feature.updateBusinessCardInfo(AccountDtm.fromAccountDtm(req['user']), context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[update.code] ;
+        const status = statusMap[update.code] ?? 500;
         return res.status(status).json(update);
     }
 
@@ -73,11 +73,11 @@ export class UserController {
     async userBusinessCard(@Req() req: Request, @Res() res: Response) {
         const businessCardReceived = await this.feature.userBusinessCard(AccountDtm.fromAccountDtm(req['user']));
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, not_found: 404, bad_request: 400, conflict: 409,
             unauthorized: 401,
             internal_error: 500,
         };
-        const status = statusMap[businessCardReceived.code] ;
+        const status = statusMap[businessCardReceived.code] ?? 500;
         return res.status(status).json(businessCardReceived);
     }
 }

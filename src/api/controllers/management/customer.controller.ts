@@ -22,11 +22,11 @@ export class CustomerController {
     async listing(@Req() req: Request, @Res() res: Response) {
         const listing = await this.feature.listing();
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[listing.code] ;
+        const status = statusMap[listing.code] ?? 500;
         return res.status(status).json(listing);
     }
 
@@ -35,12 +35,12 @@ export class CustomerController {
     async createCustomer(@Body() context: CreateCustomerContext, @Req() req: Request, @Res() res: Response) {
         const create = await this.feature.createCustomer(context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[create.code] ;
+        const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
     }
 
@@ -50,11 +50,11 @@ export class CustomerController {
     async toogleLocked(@Req() req: Request, @Res() res: Response, @Param('id') id : string){
         const locked = await this.feature.toggleLockedCustomer(id)
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[locked.code] ;
+        const status = statusMap[locked.code] ?? 500;
         return res.status(status).json(locked);
     }
 

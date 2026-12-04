@@ -16,11 +16,13 @@ export class AuthentificationController {
         const signUp = await this.feature.signUp(context);
         const statusMap: Record<string, number> = {
             success: 200,
+            bad_request: 400,
+            unauthorized: 401,
             not_found: 404,
             internal_error: 500,
             conflict : 409,
         };
-        const status = statusMap[signUp.code] ;
+        const status = statusMap[signUp.code] ?? 500;
         return res.status(status).json(signUp);
     }
 
@@ -29,10 +31,13 @@ export class AuthentificationController {
         const initiated = await this.feature.initiated(context);
         const statusMap: Record<string, number> = {
             success: 200,
+            bad_request: 400,
+            unauthorized: 401,
+            conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[initiated.code] ;
+        const status = statusMap[initiated.code] ?? 500;
         return res.status(status).json(initiated);
     }
 
@@ -41,6 +46,8 @@ export class AuthentificationController {
         const result = await this.feature.forgotPassword(context);
         const statusMap: Record<string, number> = {
             success: 200,
+            bad_request: 400,
+            unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
@@ -53,6 +60,8 @@ export class AuthentificationController {
         const result = await this.feature.resetPassword(context);
         const statusMap: Record<string, number> = {
             success: 200,
+            bad_request: 400,
+            unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
@@ -65,11 +74,13 @@ export class AuthentificationController {
         const validation = await this.feature.validateCode(context);
         const statusMap: Record<string, number> = {
             success: 200,
+            bad_request: 400,
+            unauthorized: 401,
             not_found: 404,
             internal_error : 500,
             conflict: 409,
         };
-        const status = statusMap[validation.code] ;
+        const status = statusMap[validation.code] ?? 500;
         return res.status(status).json(validation);
     }
 
@@ -78,18 +89,20 @@ export class AuthentificationController {
         const signIn = await this.feature.signIn(context);
         const statusMap: Record<string, number> = {
             success: 200,
+            bad_request: 400,
+            unauthorized: 401,
             not_found: 404,
             internal_error: 500,
             conflict : 409,
         };
-        const status = statusMap[signIn.code] ;
+        const status = statusMap[signIn.code] ?? 500;
         return res.status(status).json(signIn);
     }
 
     @Post('in-web-verify')
     async webTwoFactor(@Body() context: VerifyWebTwoFactorContext, @Res() res: Response) {
         const result = await this.feature.verifyWebTwoFactor(context);
-        const statusMap: Record<string, number> = { success: 200, conflict: 409, internal_error: 500 };
+        const statusMap: Record<string, number> = { success: 200, not_found: 404, bad_request: 400, unauthorized: 401, conflict: 409, internal_error: 500 };
         return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
@@ -98,11 +111,13 @@ export class AuthentificationController {
         const signIn = await this.feature.signInWeb(context);
         const statusMap: Record<string, number> = {
             success: 200,
+            bad_request: 400,
+            unauthorized: 401,
             not_found: 404,
             internal_error: 500,
             conflict : 409,
         };
-        const status = statusMap[signIn.code] ;
+        const status = statusMap[signIn.code] ?? 500;
         return res.status(status).json(signIn);
     }
 
@@ -111,11 +126,13 @@ export class AuthentificationController {
         const signIn = await this.feature.signBusinessEntity(context);
         const statusMap: Record<string, number> = {
             success: 200,
+            bad_request: 400,
+            unauthorized: 401,
             not_found: 404,
             internal_error: 500,
             conflict : 409,
         };
-        const status = statusMap[signIn.code] ;
+        const status = statusMap[signIn.code] ?? 500;
         return res.status(status).json(signIn);
     }
 
@@ -123,11 +140,13 @@ export class AuthentificationController {
     async signOut(@Req() req: Request, @Res() res: Response) {
         const signOut = await this.feature.signOut(AccountDtm.fromAccountDtm(req['user']));
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, internal_error: 500,
+            bad_request: 400,
+            conflict: 409,
             not_found: 404,
             unauthorized: 401
         };
-        const status = statusMap[signOut.code] ;
+        const status = statusMap[signOut.code] ?? 500;
         return res.status(status).json(signOut);
     }
 

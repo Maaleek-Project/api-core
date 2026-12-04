@@ -22,12 +22,12 @@ export class SettingController {
         const account = req['user'] 
         const listing = await this.feature.companyInfo(account);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, conflict: 409,
             unauthorized: 401,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[listing.code] ;
+        const status = statusMap[listing.code] ?? 500;
         return res.status(status).json(listing);
     }   
 
@@ -37,11 +37,11 @@ export class SettingController {
         const account = req['user'] 
         const listing = await this.feature.updateCompanyConfig(account, context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[listing.code] ;
+        const status = statusMap[listing.code] ?? 500;
         return res.status(status).json(listing);
     }
 
@@ -51,7 +51,7 @@ export class SettingController {
         const account = req['user']
         const result = await this.feature.updateCardDesign(account, context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
@@ -72,11 +72,11 @@ export class SettingController {
         const account = req['user'] 
         const logo = await this.feature.updateCompanyLogo(account, cover);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[logo.code] ;
+        const status = statusMap[logo.code] ?? 500;
         return res.status(status).json(logo);
     }
 
@@ -86,11 +86,11 @@ export class SettingController {
         const account = req['user'] 
         const listing = await this.feature.updateManagerInfo(account, context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[listing.code] ;
+        const status = statusMap[listing.code] ?? 500;
         return res.status(status).json(listing);
     }
 
@@ -100,11 +100,11 @@ export class SettingController {
         const account = req['user'] 
         const listing = await this.feature.updateCompanyBasicInfo(account, context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[listing.code] ;
+        const status = statusMap[listing.code] ?? 500;
         return res.status(status).json(listing);
     }
 
@@ -114,12 +114,12 @@ export class SettingController {
         const account = req['user'] 
         const listing = await this.feature.updateCompanyAuthPassword(account, context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[listing.code] ;
+        const status = statusMap[listing.code] ?? 500;
         return res.status(status).json(listing);
     }
 }

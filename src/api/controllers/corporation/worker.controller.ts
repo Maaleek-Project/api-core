@@ -19,12 +19,12 @@ export class WorkerController {
         const account = req['user'] 
         const worker = await this.feature.addWorker(context , account);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict: 409,
             internal_error: 500,
         };
-        const status = statusMap[worker.code] ;
+        const status = statusMap[worker.code] ?? 500;
         return res.status(status).json(worker);
     }
 
@@ -34,12 +34,12 @@ export class WorkerController {
         const account = req['user'] 
         const listing = await this.feature.listingWorkers(state,account);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, conflict: 409,
             unauthorized: 401,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[listing.code] ;
+        const status = statusMap[listing.code] ?? 500;
         return res.status(status).json(listing);
     }
 
@@ -49,12 +49,12 @@ export class WorkerController {
         const account = req['user'] 
         const worker = await this.feature.checkWorker(context);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict : 409,
             internal_error: 500,
         };
-        const status = statusMap[worker.code] ;
+        const status = statusMap[worker.code] ?? 500;
         return res.status(status).json(worker);
     }
 
@@ -64,12 +64,12 @@ export class WorkerController {
         const account = req['user'] 
         const worker = await this.feature.addExistingWorker(context, account);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401,
             not_found: 404,
             conflict : 409,
             internal_error: 500,
         };
-        const status = statusMap[worker.code] ;
+        const status = statusMap[worker.code] ?? 500;
         return res.status(status).json(worker);
     }
 
@@ -79,11 +79,11 @@ export class WorkerController {
         const account = req['user'] 
         const worker = await this.feature.removeWorker(id, account);
         const statusMap: Record<string, number> = {
-            success: 200,
+            success: 200, bad_request: 400, unauthorized: 401, conflict: 409,
             not_found: 404,
             internal_error: 500,
         };
-        const status = statusMap[worker.code] ;
+        const status = statusMap[worker.code] ?? 500;
         return res.status(status).json(worker);
     }
 
@@ -91,7 +91,7 @@ export class WorkerController {
     @Put('reintegrate-worker/:id')
     async reintegrateWorker(@Req() req: Request, @Res() res: Response, @Param('id') id : string) {
         const worker = await this.feature.reintegrateWorker(id, req['user']);
-        const statusMap: Record<string, number> = { success: 200, not_found: 404, conflict: 409, internal_error: 500 };
+        const statusMap: Record<string, number> = { success: 200, bad_request: 400, unauthorized: 401, not_found: 404, conflict: 409, internal_error: 500 };
         return res.status(statusMap[worker.code] ?? 500).json(worker);
     }
 
@@ -99,7 +99,7 @@ export class WorkerController {
     @Get('detail/:id')
     async detailWorker(@Req() req: Request, @Res() res: Response, @Param('id') id : string) {
         const worker = await this.feature.detailWorker(id, req['user']);
-        const statusMap: Record<string, number> = { success: 200, not_found: 404, internal_error: 500 };
+        const statusMap: Record<string, number> = { success: 200, bad_request: 400, unauthorized: 401, conflict: 409, not_found: 404, internal_error: 500 };
         return res.status(statusMap[worker.code] ?? 500).json(worker);
     }
 }
