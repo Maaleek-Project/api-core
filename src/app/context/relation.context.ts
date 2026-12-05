@@ -18,6 +18,12 @@ export class ReminderContext {
     @ValidateIf((_, v) => v !== null)
     @IsDateString({}, { message: 'Reminder date is invalid .' })
     reminder_at: string | null;
+
+    /** Motif facultatif (« Envoyer le devis »), repris dans la notification. */
+    @IsOptional()
+    @IsString()
+    @MaxLength(120, { message: 'Reminder reason is too long (120 characters max) .' })
+    reason?: string | null;
 }
 
 export const INTERACTION_CHANNELS = ['call', 'sms', 'email', 'whatsapp', 'other'] as const;

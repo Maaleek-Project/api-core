@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
-import { ExchangeRequestStatus } from "@prisma/client";
+import { ExchangeRequestStatus, NotificationType } from "@prisma/client";
+import { fullName, reminderNotification, weeklyDigestNotification } from "src/core/domain/relations/relation_messages";
 import { GamificationFeature } from "src/app/features/shared/gamification.feature";
 import { AccountRepo } from "src/app/repo/account_repo";
 import { ContactRelationRepo } from "src/app/repo/contact_relation_repo";
@@ -54,16 +55,16 @@ export class RelationshipJobs {
                 const owner = await this.accountRepo.findById(r.owner.id);
                 if (owner == null) continue;
 
-                const name = RelationshipJobs.firstName(r.contact.user);
                 const since = r.last_interaction_at ?? r.created_at;
-                const days = Math.floor((now.getTime() - since.getTime()) / DAY);
-                await this.gamification.notify(
-                    owner,
-                    '👋 Ne laissez pas le lien s\'effacer !',
-                    days >= 2
-                        ? `Cela fait ${days} jours depuis votre dernier contact avec ${name}. C'est peut-être le moment de lui écrire.`
-                        : `C'est le moment de reprendre contact avec ${name}.`,
-                );
+                // Qui, et pourquoi : la notification se suffit à elle-même.
+                const { title, message } = reminderNotification({
+                    contact: fullName(r.contact.user),
+                    reason: r.reminder_reason,
+                    context: r.context,
+                    note: r.note,
+                    daysSinceLastContact: Math.floor((now.getTime() - since.getTime()) / DAY),
+                });
+                await this.gamification.notify(owner, title, message, NotificationType.REMINDER);
             }
             if (due.length) this.logger.log(`${due.length} relance(s) notifiée(s).`);
         } catch (e) {
@@ -143,14 +144,19 @@ export class RelationshipJobs {
                 const account = await this.accountRepo.findById(account_id);
                 if (account == null) continue;
 
-                const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
-                await this.gamification.notify(
-                    account,
-                    '📊 Votre bilan relationnel',
-                    `Cette semaine : ${plural(s.connections, 'nouvelle connexion', 'nouvelles connexions')}, `
-                    + `${plural(s.shares, 'carte partagée', 'cartes partagées')} et `
-                    + `${plural(s.reminders, 'relance effectuée', 'relances effectuées')}. Votre réseau avance !`,
-                );
+                const now = new Date();
+                const [previous, streakWeeks, upcoming] = await Promise.all([
+                    this.gamification.weeklySummary(account_id, 1),
+                    this.gamification.streak(account_id),
+                    this.relationRepo.upcomingReminders(account_id, now, new Date(now.getTime() + 7 * DAY)),
+                ]);
+                const { title, message } = weeklyDigestNotification({
+                    week: s,
+                    previous,
+                    streakWeeks,
+                    upcoming: upcoming.map(u => ({ contact: fullName(u.contact.user), reason: u.reminder_reason })),
+                });
+                await this.gamification.notify(account, title, message, NotificationType.DIGEST);
                 sent++;
             }
             this.logger.log(`Bilan hebdomadaire envoyé à ${sent} compte(s).`);

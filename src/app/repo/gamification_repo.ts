@@ -31,9 +31,10 @@ export class GamificationRepo {
     }
 
     /** Nombre de sujets (contacts) distincts pour un type d'événement. */
-    async countDistinctSubjects(account_id: string, type: string, since?: Date): Promise<number> {
+    async countDistinctSubjects(account_id: string, type: string, since?: Date, until?: Date): Promise<number> {
+        const created_at = since || until ? { ...(since ? { gte: since } : {}), ...(until ? { lt: until } : {}) } : undefined;
         const rows = await this.prisma.gamificationEvent.findMany({
-            where: { account_id, type, subject_id: { not: null }, ...(since ? { created_at: { gte: since } } : {}) },
+            where: { account_id, type, subject_id: { not: null }, ...(created_at ? { created_at } : {}) },
             select: { subject_id: true },
             distinct: ['subject_id'],
         });

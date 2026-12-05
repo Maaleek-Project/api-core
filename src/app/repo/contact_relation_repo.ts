@@ -43,13 +43,22 @@ export class ContactRelationRepo {
      * Marquage atomique : un rappel n'est envoyé qu'une fois, même si
      * plusieurs instances exécutent la tâche planifiée.
      */
+    /** Relances programmées d'un compte sur [from, until[, la plus proche d'abord. */
+    async upcomingReminders(owner_id: string, from: Date, until: Date) {
+        return this.prisma.contactRelation.findMany({
+            where: { owner_id, reminder_notified: false, reminder_at: { gte: from, lt: until } },
+            orderBy: { reminder_at: 'asc' },
+            select: { reminder_reason: true, contact: { select: { user: { select: { civility: true, name: true, surname: true } } } } },
+        });
+    }
+
     async claimDueReminders(now: Date, limit = 500) {
         const due = await this.prisma.contactRelation.findMany({
             where: { reminder_at: { lte: now }, reminder_notified: false },
             take: limit,
             include: {
                 owner: { select: { id: true, fcm_token: true, notify_reminders: true } },
-                contact: { select: { user: { select: { name: true, surname: true } } } },
+                contact: { select: { user: { select: { civility: true, name: true, surname: true } } } },
             },
         });
         const claimed: typeof due = [];

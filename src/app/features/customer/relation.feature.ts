@@ -16,6 +16,8 @@ export interface RelationDtm {
     note: string | null;
     context: string | null;
     reminder_at: Date | null;
+    /** Motif de la relance programmée. */
+    reminder_reason: string | null;
     last_interaction_at: Date | null;
 }
 
@@ -41,6 +43,7 @@ export class RelationFeature {
             note: r.note,
             context: r.context,
             reminder_at: r.reminder_at,
+            reminder_reason: r.reminder_reason ?? null,
             last_interaction_at: r.last_interaction_at,
         };
     }
@@ -104,8 +107,10 @@ export class RelationFeature {
             if (date && date.getTime() < Date.now() - 60000) {
                 return ApiResponseUtil.error('Date invalide', 'La date de relance doit être dans le futur .', 'conflict') as ApiResponse<RelationDtm>;
             }
+            const reason = date ? (context.reason ?? '').trim().slice(0, 120) || null : null;
             const saved = await this.relationRepo.upsert(owner.id, resolved.contact.id, {
                 reminder_at: date,
+                reminder_reason: reason,
                 reminder_notified: false,
             });
             const name = RelationFeature.firstName(resolved.contact.user);
@@ -113,7 +118,9 @@ export class RelationFeature {
                 ? ApiResponseUtil.ok(
                     RelationFeature.toDtm(saved, contactUserId),
                     '⏰ Le bon moment approche !',
-                    `Vous avez prévu de reprendre contact avec ${name}. MAALEEK vous le rappellera.`,
+                    reason
+                        ? `Relance de ${name} programmée (${reason}). MAALEEK vous le rappellera.`
+                        : `Vous avez prévu de reprendre contact avec ${name}. MAALEEK vous le rappellera.`,
                 )
                 : ApiResponseUtil.ok(RelationFeature.toDtm(saved, contactUserId), 'Relance annulée', 'La relance a bien été annulée .');
         } catch (e) {
@@ -140,7 +147,7 @@ export class RelationFeature {
 
             const saved = await this.relationRepo.upsert(owner.id, resolved.contact.id, {
                 last_interaction_at: now,
-                ...(reminderDone ? { reminder_at: null, reminder_notified: false } : {}),
+                ...(reminderDone ? { reminder_at: null, reminder_reason: null, reminder_notified: false } : {}),
             });
 
             const contactId = resolved.contact.id;

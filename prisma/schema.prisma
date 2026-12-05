@@ -24,6 +24,10 @@ enum NotificationType {
   ACHIEVEMENT
   /// Un contact du réseau rejoint ou quitte une entreprise.
   COMPANY_MOVE
+  /// Relance programmée arrivée à échéance.
+  REMINDER
+  /// Bilan relationnel du vendredi.
+  DIGEST
 }
 
 enum ExchangeRequestStatus {
@@ -92,6 +96,8 @@ model ContactRelation {
   note                String?
   context             String?
   reminder_at         DateTime?
+  /// Motif de la relance (« Envoyer le devis »…), repris dans la notification.
+  reminder_reason     String?
   reminder_notified   Boolean   @default(false)
   last_interaction_at DateTime?
 

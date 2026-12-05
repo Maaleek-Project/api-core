@@ -217,14 +217,22 @@ export class GamificationFeature {
     }
 
     /** Activité de la semaine en cours (bilan du vendredi). */
-    async weeklySummary(accountId: string): Promise<{ connections: number; shares: number; reminders: number }> {
-        const since = weekStart(new Date());
+    /** Activité d'une semaine (par défaut la semaine en cours ; `weeksAgo` = 1 pour la précédente). */
+    async weeklySummary(accountId: string, weeksAgo = 0): Promise<{ connections: number; shares: number; reminders: number }> {
+        const current = weekStart(new Date());
+        const since = new Date(current.getTime() - weeksAgo * 7 * 86400000);
+        const until = weeksAgo > 0 ? new Date(since.getTime() + 7 * 86400000) : undefined;
         const [connections, shares, reminders] = await Promise.all([
-            this.repo.countDistinctSubjects(accountId, GamificationEventType.CONTACT_SAVED, since),
-            this.repo.countDistinctSubjects(accountId, GamificationEventType.CARD_SHARED, since),
-            this.repo.countDistinctSubjects(accountId, GamificationEventType.REMINDER_SENT, since),
+            this.repo.countDistinctSubjects(accountId, GamificationEventType.CONTACT_SAVED, since, until),
+            this.repo.countDistinctSubjects(accountId, GamificationEventType.CARD_SHARED, since, until),
+            this.repo.countDistinctSubjects(accountId, GamificationEventType.REMINDER_SENT, since, until),
         ]);
         return { connections, shares, reminders };
+    }
+
+    /** Semaines actives consécutives (bilan du vendredi). */
+    async streak(accountId: string): Promise<number> {
+        return this.streakWeeks(accountId);
     }
 
     /** Marqueur d'idempotence (ex : ne pas envoyer deux fois le même bilan). */
@@ -234,13 +242,13 @@ export class GamificationFeature {
 
     // ── Notifications ────────────────────────────────────────────────────────
 
-    async notify(account: AccountModel, title: string, message: string): Promise<void> {
+    async notify(account: AccountModel, title: string, message: string, type: NotificationType = NotificationType.ACHIEVEMENT): Promise<void> {
         await this.notificationRepo.save({
             id: uuidv4(),
             account,
             title,
             message,
-            type: NotificationType.ACHIEVEMENT,
+            type,
         });
         if (account.fcm_token) {
             await this.firebaseService.toPush(account.fcm_token, title, message);
