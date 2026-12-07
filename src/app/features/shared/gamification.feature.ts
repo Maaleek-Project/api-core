@@ -23,7 +23,7 @@ import {
 /** Réponse de `GET main/progress` — écran « Mon parcours MAALEEK ». */
 export interface ProgressDtm {
     level: { index: number; title: string; current_threshold: number; next_threshold: number | null; progress: number };
-    stats: { contacts: number; shares: number; received: number; reminders: number; replies: number; reactivations: number };
+    stats: { contacts: number; shares: number; received: number; reminders: number; replies: number; reactivations: number; card_views: number };
     next_goal: { code: string; target: number; remaining: number } | null;
     badges: { code: string; family: string; unlocked: boolean; unlocked_at: Date | null }[];
     missions: { week_start: string; completed: boolean; items: { code: string; target: number; progress: number; done: boolean; bonus: boolean }[] };
@@ -165,7 +165,7 @@ export class GamificationFeature {
 
     async progress(accountId: string): Promise<ApiResponse<ProgressDtm>> {
         try {
-            const stats = await this.stats(accountId);
+            const [stats, cardViews] = await Promise.all([this.stats(accountId), this.repo.cardViews(accountId)]);
             const since = weekStart(new Date());
             const badges = await this.repo.badges(accountId);
             const unlockedAt = new Map(badges.map(b => [b.code, b.unlocked_at]));
@@ -199,6 +199,7 @@ export class GamificationFeature {
                     reminders: stats.reminders,
                     replies: stats.replies,
                     reactivations: stats.reactivations,
+                    card_views: cardViews,
                 },
                 next_goal: next ? { code: 'contacts', target: next.threshold, remaining: next.threshold - stats.contacts } : null,
                 badges: BADGES.map(b => ({

@@ -24,6 +24,15 @@ export class GamificationRepo {
         return result.count > 0;
     }
 
+    /** Ouvertures de MA carte par d'autres utilisateurs (vues de carte). */
+    async cardViews(account_id: string): Promise<number> {
+        const account = await this.prisma.account.findUnique({ where: { id: account_id }, select: { user_id: true } });
+        if (!account) return 0;
+        return this.prisma.businessCardView.count({
+            where: { business_card: { user_id: account.user_id }, viewer_id: { not: account_id } },
+        });
+    }
+
     async count(account_id: string, type: string, since?: Date): Promise<number> {
         return this.prisma.gamificationEvent.count({
             where: { account_id, type, ...(since ? { created_at: { gte: since } } : {}) },
