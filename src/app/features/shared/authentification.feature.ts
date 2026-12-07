@@ -26,6 +26,7 @@ import { CompanyRepo } from "src/app/repo/company_repo";
 import { CompanySessionDtm } from "src/core/domain/dtms/company_session.dtm";
 import { PrismaService } from "src/prisma.service";
 import { PlatformSettingsService } from "src/core/services/platform_settings.service";
+import { ReferralFeature } from "./referral.feature";
 
 /** Type d'OTP dédié à la réinitialisation du mot de passe. */
 const RESET_PASSWORD = 'reset_password';
@@ -50,6 +51,7 @@ export class AuthentificationFeature {
         private readonly companyRepo: CompanyRepo,
         private readonly firebaseService: FirebaseService,
         private readonly platformSettings: PlatformSettingsService,
+        private readonly referral: ReferralFeature,
     ) {}
 
     private async sendSmsCode(phoneNumber: string, code: string, purpose: 'account' | 'reset' | 'admin' = 'account'): Promise<void> {
@@ -337,6 +339,9 @@ export class AuthentificationFeature {
             },{
                 timeout: 20000,
             });
+
+            // Parrainage : carte du parrain offerte au filleul, cartes bonus pour le parrain.
+            await this.referral.onSignUp(saved.id, context.referral_code);
 
             setTimeout(async () => {
                 if (account.fcm_token) {

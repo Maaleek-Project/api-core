@@ -78,6 +78,25 @@ export class FirebaseService implements OnModuleInit {
         });
     }
 
+    /** Supprime les documents dont `field` vaut `value` (chemins imbriqués acceptés : « exchange.exchange_id »). */
+    async deleteWhere(collection : string, field : string, value : unknown) : Promise<number> {
+        try {
+            const snap = await this.database.collection(collection).where(field, '==', value).get();
+            await Promise.all(snap.docs.map(d => d.ref.delete()));
+            return snap.size;
+        } catch (e) {
+            return 0;
+        }
+    }
+
+    /** Incrémente (ou décrémente) des compteurs numériques d'un document, sans relecture. */
+    async increment(collection : string, id : string, deltas : Record<string, number>) : Promise<void> {
+        const data: Record<string, admin.firestore.FieldValue> = {};
+        for (const [k, v] of Object.entries(deltas)) if (v) data[k] = admin.firestore.FieldValue.increment(v);
+        if (!Object.keys(data).length) return;
+        await this.database.collection(collection).doc(id).update(data).catch(() => null);
+    }
+
     async toDelete(collection : string, id : string) : Promise<any> {
         return await this.database.collection(collection).doc(id).delete().then(function(docRef) {
             return docRef;

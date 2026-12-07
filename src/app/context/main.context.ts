@@ -1,4 +1,4 @@
-import {  IsNotEmpty } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, MaxLength } from 'class-validator';
 
 export class ExchangeRequestContext {
     @IsNotEmpty({ message: 'Request sender id is required .' })
@@ -36,4 +36,24 @@ export class ReciprocalExchangeContext {
 export class TouchBusinessCardContext {
     @IsNotEmpty({ message: 'Card owner account id is required .' })
     card_owner_account_id : string;
+}
+
+/** Partage de sa carte par SMS (invitation / parrainage). */
+export class ReferralInviteContext {
+    @IsNotEmpty({ message: 'Number is required .' })
+    @IsString()
+    @MaxLength(30)
+    number : string;
+
+    @IsOptional()
+    @IsString()
+    country_id? : string;
+}
+
+/** Lien de partage ouvert dans l'application. */
+export class ReferralClaimContext {
+    @IsNotEmpty({ message: 'Code is required .' })
+    @IsString()
+    @MaxLength(20)
+    code : string;
 }

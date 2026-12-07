@@ -6,8 +6,9 @@ import { Response } from "express";
 import { AccountDtm } from "src/core/domain/dtms/account.dtm";
 import { GamificationFeature } from "src/app/features/shared/gamification.feature";
 import { RelationFeature } from "src/app/features/customer/relation.feature";
+import { ReferralFeature } from "src/app/features/shared/referral.feature";
 import { InteractionContext, NotificationPreferencesContext, ReminderContext, UpdateRelationContext } from "src/app/context/relation.context";
-import { ExchangeRequestContext, ExchangeResponseContext, ReciprocalExchangeContext, RefreshTokenContext, TouchBusinessCardContext } from "src/app/context/main.context";
+import { ExchangeRequestContext, ExchangeResponseContext, ReciprocalExchangeContext, ReferralClaimContext, ReferralInviteContext, RefreshTokenContext, TouchBusinessCardContext } from "src/app/context/main.context";
 
 @UseGuards(EntityTypeGuard)
 @Controller('main')
@@ -16,6 +17,7 @@ export class MainController {
         private readonly feature : MainFeature,
         private readonly gamification : GamificationFeature,
         private readonly relations : RelationFeature,
+        private readonly referral : ReferralFeature,
     ) {}
 
     private static send(res: Response, result: { code: string }) {
@@ -247,5 +249,46 @@ export class MainController {
         };
         const status = statusMap[companyToggleSubscription.code] ?? 500;
         return res.status(status).json(companyToggleSubscription);
+    }
+
+    // ── Parrainage & partage par lien ────────────────────────────────────────
+
+    private reply(res: Response, result: { code: string }) {
+        const statusMap: Record<string, number> = {
+            success: 200, bad_request: 400, unauthorized: 401, not_found: 404, conflict: 409, internal_error: 500,
+        };
+        return res.status(statusMap[result.code] ?? 500).json(result);
+    }
+
+    @EntityType(['Customer'])
+    @Get('referral')
+    async referralOverview(@Req() req: Request, @Res() res: Response) {
+        return this.reply(res, await this.referral.overview(AccountDtm.fromAccountDtm(req['user'])));
+    }
+
+    @EntityType(['Customer'])
+    @Post('referral/invite')
+    async referralInvite(@Req() req: Request, @Body() context: ReferralInviteContext, @Res() res: Response) {
+        return this.reply(res, await this.referral.invite(AccountDtm.fromAccountDtm(req['user']), context));
+    }
+
+    @EntityType(['Customer'])
+    @Post('referral/claim')
+    async referralClaim(@Req() req: Request, @Body() context: ReferralClaimContext, @Res() res: Response) {
+        return this.reply(res, await this.referral.claim(AccountDtm.fromAccountDtm(req['user']), context.code));
+    }
+
+    // ── Demandes de carte envoyées (en attente) ──────────────────────────────
+
+    @EntityType(['Customer'])
+    @Get('exchange-requests/sent')
+    async sentRequests(@Req() req: Request, @Res() res: Response) {
+        return this.reply(res, await this.referral.sentRequests(AccountDtm.fromAccountDtm(req['user'])));
+    }
+
+    @EntityType(['Customer'])
+    @Delete('exchange-requests/:id')
+    async cancelRequest(@Req() req: Request, @Param('id') id: string, @Res() res: Response) {
+        return this.reply(res, await this.referral.cancelRequest(AccountDtm.fromAccountDtm(req['user']), id));
     }
 }

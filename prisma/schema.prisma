@@ -55,6 +55,8 @@ model Account {
   locked     Boolean  @default(false)
   register_in_app Boolean  @default(false)
   fcm_token  String   @unique
+  /// Code de parrainage (6 caractères), créé à la première utilisation.
+  referral_code String? @unique
 
   // Préférences de notifications (contrôlables par l'utilisateur).
   notify_weekly_digest Boolean @default(true)
@@ -85,6 +87,8 @@ model Account {
   Badges AccountBadge[]
   OwnedRelations ContactRelation[] @relation("relation_owner")
   ContactOf      ContactRelation[] @relation("relation_contact")
+  referralsSent    Referral[] @relation("referral_referrer")
+  referralReceived Referral?  @relation("referral_referee")
 }
 
 /// Suivi d'une relation : propre à celui qui possède la carte (owner),
@@ -479,6 +483,12 @@ model PlatformSetting {
   ads_validation      Boolean  @default(false)
   admin_two_factor    Boolean  @default(false)
 
+  /// Application mobile : dernière version publiée (mise à jour proposée)
+  /// et version minimale acceptée (mise à jour obligatoire en dessous).
+  app_latest_version  String   @default("1.1.2")
+  app_min_version     String   @default("1.0.0")
+  app_update_message  String   @default("")
+
   updated_at DateTime @updatedAt
 
   @@map("platform_settings")
@@ -502,4 +512,28 @@ model AdminBroadcast {
 
   @@index([created_at])
   @@map("admin_broadcasts")
+}
+
+/// Parrainage : invitation envoyée par SMS, puis inscription du filleul.
+model Referral {
+  id          String    @id @default(uuid())
+  referrer_id String
+  /// Numéro invité, forme locale (chiffres, sans indicatif).
+  phone       String
+  country_id  String?
+  /// Compte du filleul une fois inscrit (un seul parrain par filleul).
+  referee_id  String?   @unique
+  /// invited | joined
+  status      String    @default("invited")
+  bonus_cards Int       @default(0)
+
+  created_at DateTime  @default(now())
+  joined_at  DateTime?
+
+  referrer Account  @relation("referral_referrer", fields: [referrer_id], references: [id], onDelete: Cascade)
+  referee  Account? @relation("referral_referee", fields: [referee_id], references: [id], onDelete: SetNull)
+
+  @@unique([referrer_id, phone])
+  @@index([phone, status])
+  @@map("referrals")
 }

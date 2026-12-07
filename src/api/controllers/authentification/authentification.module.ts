@@ -1,3 +1,6 @@
+import { ReferralFeature } from "src/app/features/shared/referral.feature";
+import { GamificationFeature } from "src/app/features/shared/gamification.feature";
+import { GamificationRepo } from "src/app/repo/gamification_repo";
 import { PlatformSettingsService } from "src/core/services/platform_settings.service";
 import { Module } from "@nestjs/common";
 import { AuthentificationService } from "src/core/services/authenfication.service";
@@ -22,6 +25,9 @@ import { FirebaseService } from "src/core/services/firebase.service";
     providers: [
         PlatformSettingsService,
         AuthentificationFeature,
+        ReferralFeature,
+        GamificationFeature,
+        GamificationRepo,
         AuthentificationService,
         FirebaseService
     ],

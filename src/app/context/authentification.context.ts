@@ -1,5 +1,5 @@
 import { Optional } from '@nestjs/common';
-import { IsString, IsNotEmpty, MinLength } from 'class-validator';
+import { IsString, IsNotEmpty, MinLength, IsOptional, MaxLength } from 'class-validator';
 
 export class InitiatedContext {
 
@@ -69,6 +69,12 @@ export class SignUpContext {
 
     @IsNotEmpty({ message: 'Fcm token is required .' })
     fcm_token : string;
+
+    /** Code de parrainage (facultatif) : saisi, ou repris du lien de partage. */
+    @IsOptional()
+    @IsString()
+    @MaxLength(20)
+    referral_code? : string;
 }
 
 export class SignInContext {

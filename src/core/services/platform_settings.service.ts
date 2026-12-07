@@ -7,7 +7,8 @@ const DEFAULT_ID = 'default';
 const CACHE_MS = 10_000;
 
 export type PlatformSettingsPatch = Partial<Pick<PlatformSetting,
-    'maintenance_mode' | 'maintenance_message' | 'registration_open' | 'ads_validation' | 'admin_two_factor'>>;
+    'maintenance_mode' | 'maintenance_message' | 'registration_open' | 'ads_validation' | 'admin_two_factor'
+    | 'app_latest_version' | 'app_min_version' | 'app_update_message'>>;
 
 /** Réglages globaux pilotés depuis la console d'administration. */
 @Injectable()

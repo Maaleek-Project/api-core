@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 /** PUT /admin-console/settings — chaque champ est optionnel (mise à jour partielle). */
 export class UpdatePlatformSettingsContext {
@@ -16,6 +16,16 @@ export class UpdatePlatformSettingsContext {
 
     @IsOptional() @IsBoolean()
     admin_two_factor? : boolean;
+
+    /** Versions de l'application mobile (ex : 1.1.2). */
+    @IsOptional() @IsString() @Matches(/^\d+(\.\d+){0,3}$/, { message: 'Version attendue au format 1.2.3 .' })
+    app_latest_version? : string;
+
+    @IsOptional() @IsString() @Matches(/^\d+(\.\d+){0,3}$/, { message: 'Version attendue au format 1.2.3 .' })
+    app_min_version? : string;
+
+    @IsOptional() @IsString() @MaxLength(240)
+    app_update_message? : string;
 }
 
 export class ModerateAdvertisingContext {
