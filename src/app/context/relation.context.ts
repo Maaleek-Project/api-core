@@ -39,3 +39,11 @@ export class NotificationPreferencesContext {
     @IsOptional() @IsBoolean() reminders?: boolean;
     @IsOptional() @IsBoolean() birthdays?: boolean;
 }
+
+
+/** POST main/relations/:id/reply — « X vous a répondu ? » (oui par défaut). */
+export class ReplyContext {
+    @IsOptional()
+    @IsBoolean()
+    replied? : boolean;
+}

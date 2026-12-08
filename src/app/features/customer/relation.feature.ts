@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { ContactRelation } from "@prisma/client";
-import { InteractionContext, NotificationPreferencesContext, ReminderContext, UpdateRelationContext } from "src/app/context/relation.context";
+import { InteractionContext, NotificationPreferencesContext, ReminderContext, ReplyContext, UpdateRelationContext } from "src/app/context/relation.context";
 import { GamificationFeature } from "src/app/features/shared/gamification.feature";
 import { AccountRepo } from "src/app/repo/account_repo";
 import { ContactRelationRepo } from "src/app/repo/contact_relation_repo";
@@ -19,6 +19,8 @@ export interface RelationDtm {
     /** Motif de la relance programmée. */
     reminder_reason: string | null;
     last_interaction_at: Date | null;
+    /** Dernière réponse à « X vous a répondu ? » (oui ou non). */
+    reply_checked_at: Date | null;
 }
 
 const DAY = 86400000;
@@ -45,6 +47,7 @@ export class RelationFeature {
             reminder_at: r.reminder_at,
             reminder_reason: r.reminder_reason ?? null,
             last_interaction_at: r.last_interaction_at,
+            reply_checked_at: r.reply_checked_at ?? null,
         };
     }
 
@@ -169,26 +172,37 @@ export class RelationFeature {
     }
 
     /**
-     * Réponse déclarée par l'utilisateur après une relance (§3 : « déclarée par
-     * l'utilisateur »). Exige une relance dans les 30 derniers jours.
+     * « X vous a répondu ? » — posée après une relance envoyée (30 j) ou quand
+     * la relance programmée arrive à échéance.
+     * - Oui : réponse déclarée (§3), relance terminée.
+     * - Non : relance terminée ; l'application propose de la reprogrammer.
+     * Dans les deux cas la question disparaît (accueil ET fiche de la carte).
      */
-    async confirmReply(owner: AccountDtm, contactUserId: string): Promise<ApiResponse<RelationDtm>> {
+    async confirmReply(owner: AccountDtm, contactUserId: string, context?: ReplyContext): Promise<ApiResponse<RelationDtm>> {
         try {
             const resolved = await this.resolveContact(owner, contactUserId);
             if (resolved == null) return RelationFeature.notFound();
 
+            const replied = context?.replied !== false;
+            const now = new Date();
             const relation = await this.relationRepo.find(owner.id, resolved.contact.id);
-            const recent = relation?.last_interaction_at && Date.now() - relation.last_interaction_at.getTime() <= 30 * DAY;
-            if (!relation || !recent) {
-                return ApiResponseUtil.error('Aucune relance récente', 'Relancez d\'abord ce contact depuis MAALEEK pour pouvoir confirmer sa réponse .', 'conflict') as ApiResponse<RelationDtm>;
+            const recent = !!relation?.last_interaction_at && now.getTime() - relation.last_interaction_at.getTime() <= 30 * DAY;
+            const due = relation?.reminder_at != null && relation.reminder_at.getTime() <= now.getTime() + DAY;
+            if (!relation || (!recent && !due)) {
+                return ApiResponseUtil.error('Aucune relance récente', "Relancez d'abord ce contact depuis MAALEEK pour pouvoir confirmer sa réponse .", 'conflict') as ApiResponse<RelationDtm>;
             }
 
-            await this.gamification.track(owner.id, GamificationEventType.REPLY_CONFIRMED, resolved.contact.id, 'declared', weekKey(new Date()));
-            return ApiResponseUtil.ok(
-                RelationFeature.toDtm(relation, contactUserId),
-                '🤝 Relation active',
-                'Vos efforts font vivre votre réseau !',
-            );
+            const saved = await this.relationRepo.upsert(owner.id, resolved.contact.id, {
+                reply_checked_at: now,
+                // La relance échue est terminée (elle quitte l'accueil et la fiche).
+                ...(due ? { reminder_at: null, reminder_reason: null, reminder_notified: false } : {}),
+            });
+
+            if (replied) {
+                await this.gamification.track(owner.id, GamificationEventType.REPLY_CONFIRMED, resolved.contact.id, 'declared', weekKey(now));
+                return ApiResponseUtil.ok(RelationFeature.toDtm(saved, contactUserId), '🤝 Relation active', 'Vos efforts font vivre votre réseau !');
+            }
+            return ApiResponseUtil.ok(RelationFeature.toDtm(saved, contactUserId), "C'est noté", 'Pas encore de réponse : vous pouvez reprogrammer une relance .');
         } catch (e) {
             return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
         }

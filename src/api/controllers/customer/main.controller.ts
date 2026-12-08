@@ -7,7 +7,7 @@ import { AccountDtm } from "src/core/domain/dtms/account.dtm";
 import { GamificationFeature } from "src/app/features/shared/gamification.feature";
 import { RelationFeature } from "src/app/features/customer/relation.feature";
 import { ReferralFeature } from "src/app/features/shared/referral.feature";
-import { InteractionContext, NotificationPreferencesContext, ReminderContext, UpdateRelationContext } from "src/app/context/relation.context";
+import { InteractionContext, NotificationPreferencesContext, ReminderContext, ReplyContext, UpdateRelationContext } from "src/app/context/relation.context";
 import { ExchangeRequestContext, ExchangeResponseContext, ReciprocalExchangeContext, ReferralClaimContext, ReferralInviteContext, RefreshTokenContext, TouchBusinessCardContext } from "src/app/context/main.context";
 
 @UseGuards(EntityTypeGuard)
@@ -54,8 +54,8 @@ export class MainController {
 
     @EntityType(['Customer' , 'Company', 'Manager'])
     @Post('relations/:contactUserId/reply')
-    async relationReply(@Req() req: Request, @Param('contactUserId') contactUserId: string, @Res() res: Response) {
-        return MainController.send(res, await this.relations.confirmReply(AccountDtm.fromAccountDtm(req['user']), contactUserId));
+    async relationReply(@Req() req: Request, @Param('contactUserId') contactUserId: string, @Body() context: ReplyContext, @Res() res: Response) {
+        return MainController.send(res, await this.relations.confirmReply(AccountDtm.fromAccountDtm(req['user']), contactUserId, context));
     }
 
     @EntityType(['Customer' , 'Company', 'Manager'])
