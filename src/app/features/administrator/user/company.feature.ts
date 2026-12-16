@@ -9,6 +9,7 @@ import { CompanyModel } from "src/core/domain/models/company.model";
 import { AccountModel } from "src/core/domain/models/account.model";
 import { UserRepo } from "src/app/repo/user_repo";
 import { v4 as uuidv4 } from 'uuid';
+import { isRealFcmToken } from "src/core/domain/network/company_move";
 import { UserModel } from "src/core/domain/models/user.model";
 import { AuthentificationService } from "src/core/services/authenfication.service";
 import { EntityModel } from "src/core/domain/models/entity.model";
@@ -53,6 +54,8 @@ export class CompanyFeature {
         return ApiResponseUtil.ok(companies.map(company => {
             const dtm = CompanyDtm.fromCompanyDtm(company, shares, reminders);
             dtm.cards = cards.get(company.id) ?? 0;
+            // Champs modifiables depuis la console (fiche entreprise).
+            Object.assign(dtm, { slogan: (company as any).slogan ?? null, website: (company as any).website ?? null, linkedin: (company as any).linkedin ?? null });
             return dtm;
         }), '', 'Companies listed 🎉 .');
     }
@@ -236,4 +239,108 @@ export class CompanyFeature {
 
         return ApiResponseUtil.ok(CompanyDtm.fromCompanyDtm(company), company.locked ? 'Company unlocked' : 'Company locked', 'This company was ' + (company.locked ? 'locked' : 'unlocked') + ' successfully .');
     }
+
+    // ── Administration : modification / suppression d'une entreprise ──
+
+    /** Correction des informations d'une entreprise (champs optionnels), tracée au journal. */
+    async updateCompany(companyId: string, patch: UpdateCompanyAdminInput, adminId: string) {
+        try {
+            const company = await this.prisma.company.findUnique({ where: { id: companyId } });
+            if (!company) return ApiResponseUtil.error('Introuvable', 'Entreprise introuvable .', 'not_found');
+
+            const clean = (v?: string | null) => (v === undefined ? undefined : (v ?? '').trim());
+            const data: Record<string, string | null> = {};
+            const changes: Record<string, { before: unknown; after: unknown }> = {};
+            const set = (key: keyof UpdateCompanyAdminInput, required: boolean) => {
+                const v = clean(patch[key]);
+                if (v === undefined) return null;
+                if (required && !v) return `Le champ « ${key} » ne peut pas être vide .`;
+                const value = v || null;
+                if ((company as any)[key] !== value) {
+                    changes[key] = { before: (company as any)[key] ?? null, after: value };
+                    data[key] = value;
+                }
+                return null;
+            };
+            for (const [key, required] of [['name', true], ['email', true], ['number', true], ['address', true], ['slogan', false], ['website', false], ['linkedin', false]] as const) {
+                const error = set(key, required);
+                if (error) return ApiResponseUtil.error('Champ requis', error, 'bad_request');
+            }
+            if (data.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) {
+                return ApiResponseUtil.error('Email invalide', 'Adresse email invalide .', 'bad_request');
+            }
+            if (data.email && await this.prisma.company.findFirst({ where: { email: data.email, NOT: { id: companyId } } })) {
+                return ApiResponseUtil.error('Email utilisé', 'Cet email est déjà utilisé par une autre entreprise .', 'conflict');
+            }
+            if (data.number && await this.prisma.company.findFirst({ where: { number: data.number, NOT: { id: companyId } } })) {
+                return ApiResponseUtil.error('Numéro utilisé', 'Ce numéro est déjà utilisé par une autre entreprise .', 'conflict');
+            }
+            if (Object.keys(data).length === 0) {
+                return ApiResponseUtil.ok({ changed: 0 }, 'Aucune modification', 'Les informations sont déjà à jour .');
+            }
+            if (data.slogan === null) data.slogan = 'Avec vous et partout ailleurs 💡 .';
+
+            await this.prisma.$transaction([
+                this.prisma.company.update({ where: { id: companyId }, data }),
+                this.prisma.adminAuditLog.create({ data: { admin_id: adminId, account_id: company.owner_id, action: 'company_update', changes: { company: company.name, ...changes } as any } }),
+            ]);
+            return ApiResponseUtil.ok({ changed: Object.keys(changes).length }, 'Entreprise mise à jour', `${Object.keys(changes).length} champ(s) modifié(s) .`);
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Impossible de modifier cette entreprise .', 'internal_error');
+        }
+    }
+
+    /**
+     * Suppression définitive d'une entreprise. Les employés gardent leur compte et leur carte :
+     * celle-ci repasse en carte personnelle (sinon la suppression en cascade l'effacerait).
+     * Publicités, abonnés et rattachements sont supprimés avec l'entreprise.
+     */
+    async deleteCompany(companyId: string, adminId: string, confirmName: string) {
+        try {
+            const company = await this.prisma.company.findUnique({
+                where: { id: companyId },
+                include: { worker: { select: { account_id: true } }, _count: { select: { businessCard: true, advertising: true, subscribers: true } } },
+            });
+            if (!company) return ApiResponseUtil.error('Introuvable', 'Entreprise introuvable .', 'not_found');
+            if ((confirmName ?? '').trim().toLowerCase() !== company.name.trim().toLowerCase()) {
+                return ApiResponseUtil.error('Confirmation incorrecte', 'Saisissez exactement le nom de l\'entreprise pour confirmer la suppression .', 'bad_request');
+            }
+
+            await this.prisma.$transaction([
+                // Les cartes des employés survivent à l'entreprise.
+                this.prisma.businessCard.updateMany({ where: { company_id: companyId }, data: { company_id: null } }),
+                this.prisma.company.delete({ where: { id: companyId } }),
+                this.prisma.adminAuditLog.create({
+                    data: {
+                        admin_id: adminId, account_id: company.owner_id, action: 'company_delete',
+                        changes: { company: company.name, employees: company.worker.length, cards: company._count.businessCard, ads: company._count.advertising, subscribers: company._count.subscribers },
+                    },
+                }),
+            ]);
+
+            // Les anciens employés sont prévenus (leur carte reste active, au design Maaleek).
+            const employees = await this.prisma.account.findMany({
+                where: { id: { in: company.worker.map(w => w.account_id) } },
+                select: { id: true, fcm_token: true },
+            });
+            const title = 'Entreprise retirée';
+            const message = `${company.name} n'est plus sur Maaleek. Votre carte reste active avec le design Maaleek .`;
+            await this.notificationRepo.saveMany(employees.map(a => ({ id: uuidv4(), account: { id: a.id } as AccountModel, title, message, type: NotificationType.OTHER }))).catch(() => null);
+            await Promise.allSettled(employees.filter(a => isRealFcmToken(a.fcm_token)).map(a => this.firebaseService.toPush(a.fcm_token, title, message)));
+
+            return ApiResponseUtil.ok({ id: companyId }, 'Entreprise supprimée', `${company.name} a été supprimée. ${company.worker.length} employé(s) conservent leur carte personnelle .`);
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Impossible de supprimer cette entreprise .', 'internal_error');
+        }
+    }
+}
+
+export interface UpdateCompanyAdminInput {
+    name?: string;
+    email?: string;
+    number?: string;
+    address?: string;
+    slogan?: string | null;
+    website?: string | null;
+    linkedin?: string | null;
 }

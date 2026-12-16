@@ -29,6 +29,21 @@ export class AdminDashboardController {
     }
 
     @EntityType(['Manager'])
+    @Get('sharing')
+    async sharing(@Res() res: Response) {
+        const result = await this.feature.sharing();
+        return res.status(STATUS[result.code] ?? 500).json(result);
+    }
+
+    @EntityType(['Manager'])
+    @Get('relations-chart')
+    async relationsChart(@Query('filter') filter: string, @Query('from') from: string, @Query('to') to: string, @Res() res: Response) {
+        const f = filter === 'month' || filter === 'custom' ? filter : 'week';
+        const result = await this.feature.relationsChart(f, from, to);
+        return res.status(STATUS[result.code] ?? 500).json(result);
+    }
+
+    @EntityType(['Manager'])
     @Get('growth')
     async growth(@Query('filter') filter: string, @Query('from') from: string, @Query('to') to: string, @Res() res: Response) {
         const f = ['month', 'year', 'custom'].includes(filter) ? (filter as 'month' | 'year' | 'custom') : 'week';

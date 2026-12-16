@@ -152,6 +152,9 @@ export class SettingFeature {
                 userBusinessCard.email = context.email;
                 userBusinessCard.number = context.number;
                 userBusinessCard.job = context.job;
+                if (context.secondary_number !== undefined) {
+                    userBusinessCard.secondary_number = context.secondary_number?.trim() || null;
+                }
 
                 // Liens optionnels : on ne remplace que les champs explicitement fournis
                 const existing = userBusinessCard.social_networks ?? [];

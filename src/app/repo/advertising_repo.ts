@@ -129,7 +129,14 @@ export class AdvertisingRepo implements IAdvertisingRepo {
      */
     async deactivateExpired(now: Date = new Date()): Promise<number> {
         const result = await this.prisma.advertising.updateMany({
-            where: { is_active: true, expires_at: { lte: now } },
+            where: {
+                is_active: true,
+                OR: [
+                    { expires_at: { lte: now } },
+                    // Pubs antérieures aux stories de 24 h (sans échéance) : jamais diffusées, donc inactives.
+                    { expires_at: null, moderation: 'approved' },
+                ],
+            },
             data: { is_active: false },
         });
         return result.count;

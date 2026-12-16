@@ -6,6 +6,7 @@ export interface BusinessCardModel {
     id: string;
     user: UserModel;
     number : string;
+    secondary_number? : string | null;
     email : string;
     job : string;
     offer : OfferModel;

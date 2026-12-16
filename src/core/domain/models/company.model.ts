@@ -13,6 +13,7 @@ export interface CompanyModel {
     address : string ;
     slogan? : string ;
     logo? : string;
+    back_logo? : string | null;
     front_text_color? : string;
     back_text_color? : string;
     front_background_color? : string;

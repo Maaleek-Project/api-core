@@ -8,9 +8,7 @@ import { ApiResponseUtil } from "src/app/utils/api-response.util";
 import { GamificationEventType } from "src/core/domain/gamification/gamification.catalog";
 import { AccountDtm } from "src/core/domain/dtms/account.dtm";
 import { AccountModel } from "src/core/domain/models/account.model";
-import {
-    REFERRAL_BONUS_CARDS, generateReferralCode, invitationSms, normalizePhone, normalizeReferralCode, referralLink,
-} from "src/core/domain/referral/referral";
+import { REFERRAL_BONUS_CARDS, generateReferralCode, invitationSms, normalizePhone, normalizeReferralCode, referralLink, emailInvitationKey, invitationEmail, maskRecipient, normalizeEmail } from "src/core/domain/referral/referral";
 import { FirebaseService } from "src/core/services/firebase.service";
 import { PrismaService } from "src/prisma.service";
 import { GamificationFeature } from "./gamification.feature";
@@ -80,7 +78,8 @@ export class ReferralFeature {
                     id: r.id,
                     status: r.status,
                     // Numéro masqué : seuls les 2 derniers chiffres restent visibles.
-                    phone: r.phone.length > 2 ? `•••• ${r.phone.slice(-2)}` : r.phone,
+                    phone: maskRecipient(r),
+                    channel: r.channel,
                     name: r.referee ? ReferralFeature.displayName(r.referee) : null,
                     picture: r.referee?.user.picture ?? null,
                     created_at: r.created_at,
@@ -97,10 +96,12 @@ export class ReferralFeature {
      * Prépare l'envoi de la carte par SMS (le SMS part du téléphone de l'utilisateur).
      * Numéro inconnu de Maaleek : l'invitation est enregistrée pour récompenser le parrain à l'inscription.
      */
-    async invite(accountDtm: AccountDtm, input: { number: string; country_id?: string }) {
+    async invite(accountDtm: AccountDtm, input: { number?: string; email?: string; country_id?: string }) {
         try {
             const me = await this.accountRepo.findById(accountDtm.id);
             if (me == null) return ApiResponseUtil.error('Session inactive', 'Merci de vous reconnecter .', 'unauthorized');
+            if (input.email !== undefined && input.email !== null && input.email !== '') return this.inviteByEmail(me, input.email);
+            if (!input.number) return ApiResponseUtil.error('Destinataire requis', 'Saisissez un numéro ou un email .', 'bad_request');
 
             const country = input.country_id
                 ? await this.prisma.country.findUnique({ where: { id: input.country_id }, select: { id: true, code: true } })
@@ -135,6 +136,34 @@ export class ReferralFeature {
             this.logger.error('invite', e as Error);
             return ApiResponseUtil.error('Erreur interne', 'Impossible de préparer l\'invitation .', 'internal_error');
         }
+    }
+
+    /** Invitation par email : l'email part de la messagerie de l'utilisateur (comme le SMS). */
+    private async inviteByEmail(me: AccountModel, raw: string) {
+        const email = normalizeEmail(raw);
+        if (!email) return ApiResponseUtil.error('Email invalide', 'Saisissez une adresse email valide .', 'bad_request');
+        if (email === normalizeEmail(me.user.email)) {
+            return ApiResponseUtil.error('Votre propre email', 'Saisissez l\'email de la personne à qui envoyer votre carte .', 'conflict');
+        }
+        const onMaaleek = (await this.prisma.user.count({ where: { email: { equals: email, mode: 'insensitive' } } })) > 0;
+        if (!onMaaleek) {
+            await this.prisma.referral.upsert({
+                where: { referrer_id_phone: { referrer_id: me.id, phone: emailInvitationKey(email) } },
+                update: {},
+                create: { referrer_id: me.id, phone: emailInvitationKey(email), email, channel: 'email', country_id: me.country.id },
+            });
+        }
+        const code = await this.ensureCode(me.id);
+        const link = referralLink(WEBSITE_URL, code);
+        const mail = invitationEmail({ firstName: me.user.name, link, code, onMaaleek });
+        return ApiResponseUtil.ok({
+            on_maaleek: onMaaleek,
+            code,
+            link,
+            email,
+            subject: mail.subject,
+            body: mail.body,
+        }, '', onMaaleek ? 'Cette personne est déjà sur Maaleek .' : 'Invitation prête à être envoyée .');
     }
 
     /** Lien ouvert par un utilisateur déjà inscrit : il reçoit directement la carte du partageur. */
@@ -192,6 +221,17 @@ export class ReferralFeature {
                 });
                 referrerId = invitation?.referrer_id ?? null;
             }
+            let invitedKey = phone;
+            const email = normalizeEmail(referee.user.email);
+            if (!referrerId && email) {
+                // Invitation reçue par email.
+                const invitation = await this.prisma.referral.findFirst({
+                    where: { email, status: 'invited' },
+                    orderBy: { created_at: 'desc' },
+                });
+                referrerId = invitation?.referrer_id ?? null;
+                if (invitation) invitedKey = invitation.phone;
+            }
             if (!referrerId || referrerId === referee.id) return;
 
             const referrer = await this.accountRepo.findById(referrerId);
@@ -200,7 +240,7 @@ export class ReferralFeature {
             // Un seul parrain par filleul (referee_id unique) : pas de double récompense.
             try {
                 await this.prisma.referral.upsert({
-                    where: { referrer_id_phone: { referrer_id: referrer.id, phone } },
+                    where: { referrer_id_phone: { referrer_id: referrer.id, phone: invitedKey } },
                     update: { referee_id: referee.id, status: 'joined', joined_at: new Date(), bonus_cards: REFERRAL_BONUS_CARDS },
                     create: {
                         referrer_id: referrer.id, phone, country_id: referee.country.id, referee_id: referee.id,

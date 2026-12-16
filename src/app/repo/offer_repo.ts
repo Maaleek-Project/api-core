@@ -22,6 +22,14 @@ export class OfferRepo implements IOfferRepo {
         return offer ? this.toOffer(offer) : null;
     }
 
+    /** Autre forfait (≠ id) portant déjà ce libellé ou ce code. */
+    async findConflict(id : string, libelle : string, code : string) : Promise<OfferModel | null> {
+        const offer = await this.prisma.offer.findFirst({
+            where : { NOT : { id }, OR : [ { libelle }, { code } ] },
+        });
+        return offer ? this.toOffer(offer) : null;
+    }
+
     async findOffer(id : string) : Promise<OfferModel | null> {
         const offer = await this.prisma.offer.findUnique({
             where : {id : id}

@@ -55,6 +55,12 @@ export class AdminConsoleController {
     }
 
     @EntityType(['Manager'])
+    @Get('recipients')
+    async recipients(@Query('q') q: string, @Res() res: Response) {
+        return this.send(res, await this.feature.searchRecipients(q));
+    }
+
+    @EntityType(['Manager'])
     @Get('broadcasts')
     async history(@Res() res: Response) {
         return this.send(res, await this.feature.broadcastHistory());

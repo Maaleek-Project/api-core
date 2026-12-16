@@ -72,6 +72,46 @@ export class SettingFeature {
     }
 
 
+    /** Logo dédié au verso de la carte (ex. version blanche sur un verso coloré). */
+    async updateCompanyBackLogo(accountDtm : AccountDtm, file: Express.Multer.File) : Promise<ApiResponse<string>> {
+        try {
+            if (!file) return ApiResponseUtil.error('Fichier manquant', 'Merci de choisir une image .', 'bad_request');
+            const company : CompanyModel | null = await this.companyRepo.findByAccount(accountDtm.id);
+            if (company == null) return ApiResponseUtil.error('', 'Company not found .', 'not_found');
+
+            const folder = "maaleek/companies/back-logos";
+            const path = `${folder}/${file.filename}`;
+            await this.r2Service.uploadFile(file.filename, fs.readFileSync(file.path), file.mimetype, folder);
+
+            const previous = company.back_logo;
+            company.back_logo = path;
+            await this.companyRepo.save(company);
+            if (previous && previous.trim() !== '' && previous !== path) {
+                await this.r2Service.deleteFile(previous).catch(() => undefined);
+            }
+            return ApiResponseUtil.ok(path, 'Logo du verso mis à jour 🎉 .', 'Le logo du verso de vos cartes a été mis à jour .');
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
+    }
+
+    /** Retire le logo du verso : le logo principal reprend sa place. */
+    async removeCompanyBackLogo(accountDtm : AccountDtm) : Promise<ApiResponse<string>> {
+        try {
+            const company : CompanyModel | null = await this.companyRepo.findByAccount(accountDtm.id);
+            if (company == null) return ApiResponseUtil.error('', 'Company not found .', 'not_found');
+            const previous = company.back_logo;
+            company.back_logo = null;
+            await this.companyRepo.save(company);
+            if (previous && previous.trim() !== '') {
+                await this.r2Service.deleteFile(previous).catch(() => undefined);
+            }
+            return ApiResponseUtil.ok('', 'Logo du verso retiré .', 'Le logo principal est de nouveau utilisé au verso .');
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
+    }
+
     async updateCompanyConfig(accountDtm : AccountDtm, context : UpdateCompanyBusinessCardContext) : Promise<ApiResponse<CompanyInfoDtm>> {
         try {
             const company : CompanyModel | null = await this.companyRepo.findByAccount(accountDtm.id);

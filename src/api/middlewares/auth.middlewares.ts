@@ -4,6 +4,7 @@ import { Request, Response } from "express";
 import { AuthentificationService } from "src/core/services/authenfication.service";
 import { PrismaService } from "src/prisma.service";
 import { TOKEN_TYPE } from "src/core/domain/models/token.model";
+import { langOf } from "src/core/i18n/translate";
 
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
@@ -87,6 +88,15 @@ export class AuthMiddleware implements NestMiddleware {
             if (account && model.type === TOKEN_TYPE.business && account.entity.code !== 'Company') {
                 const companyEntity = await this.prisma.entity.findUnique({ where: { code: 'Company' } });
                 if (companyEntity) account.entity = companyEntity;
+            }
+
+            // Langue de l'application : mémorisée pour traduire les notifications push.
+            const header = req.headers['accept-language'];
+            if (account && header && model.type === TOKEN_TYPE.app) {
+                const lang = langOf(header);
+                if ((account as any).language !== lang) {
+                    this.prisma.account.update({ where: { id: account.id }, data: { language: lang } }).catch(() => null);
+                }
             }
 
             req['user'] = account;

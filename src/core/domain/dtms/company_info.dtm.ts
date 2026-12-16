@@ -9,6 +9,8 @@ export interface CompanyCardDtm extends CardDesign {
     back_background_color : string;
     slogan : string;
     logo : string;
+    /** Logo du verso (vide : le logo principal est utilisé). */
+    back_logo : string;
     website : string;
     linkedin : string;
 }
@@ -74,6 +76,7 @@ export class CompanyInfoDtm {
                 back_background_color : company.back_background_color ?? '0xfff5f5f5',
                 slogan : company.slogan ?? 'Avec vous et partout ailleurs 💡 .',
                 logo : company.logo ?? '',
+                back_logo : company.back_logo ?? '',
                 website : company.website ?? '',
                 linkedin : company.linkedin ?? '',
             }

@@ -43,20 +43,22 @@ enum AdvertisingType {
 }
 
 model Account {
-  id         String      @id @default(uuid())
-  entity_id  String
-  document_id String
-  user_id    String
-  login      String      
-  password   String
-  country_id String
-  status     String   @default("unconnected")
-  state      String   @default("waiting")
-  locked     Boolean  @default(false)
-  register_in_app Boolean  @default(false)
-  fcm_token  String   @unique
+  id              String  @id @default(uuid())
+  entity_id       String
+  document_id     String
+  user_id         String
+  login           String
+  password        String
+  country_id      String
+  status          String  @default("unconnected")
+  state           String  @default("waiting")
+  locked          Boolean @default(false)
+  register_in_app Boolean @default(false)
+  fcm_token       String  @unique
   /// Code de parrainage (6 caractères), créé à la première utilisation.
-  referral_code String? @unique
+  referral_code   String? @unique
+  /// Langue de l'application (fr | en) : notifications push traduites.
+  language        String  @default("fr")
 
   // Préférences de notifications (contrôlables par l'utilisateur).
   notify_weekly_digest Boolean @default(true)
@@ -66,29 +68,27 @@ model Account {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  country Country @relation(fields: [country_id], references: [id], onDelete: Cascade)
-  entity Entity @relation(fields: [entity_id], references: [id], onDelete: Cascade)
-
+  user               User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  country            Country             @relation(fields: [country_id], references: [id], onDelete: Cascade)
+  entity             Entity              @relation(fields: [entity_id], references: [id], onDelete: Cascade)
+  token              Token[]
+  assignment         Assignment[]
+  company            Company[]
+  worker             Worker[]
+  Notification       Notification[]
+  Sender             ExchangeRequest[]   @relation("sender_relation")
+  Recipient          ExchangeRequest[]   @relation("recipient_relation")
+  AdvertisingView    AdvertisingView[]
+  BusinessCardViews  BusinessCardView[]  @relation("viewer_relation")
+  GamificationEvents GamificationEvent[]
+  Badges             AccountBadge[]
+  OwnedRelations     ContactRelation[]   @relation("relation_owner")
+  ContactOf          ContactRelation[]   @relation("relation_contact")
+  referralsSent      Referral[]          @relation("referral_referrer")
+  referralReceived   Referral?           @relation("referral_referee")
 
   @@unique([login, country_id])
-
   @@map("accounts")
-  token Token[]
-  assignment Assignment[]
-  company Company[]
-  worker Worker[]
-  Notification Notification[] 
-  Sender ExchangeRequest[] @relation("sender_relation")
-  Recipient ExchangeRequest[] @relation("recipient_relation")
-  AdvertisingView AdvertisingView[]
-  BusinessCardViews BusinessCardView[] @relation("viewer_relation")
-  GamificationEvents GamificationEvent[]
-  Badges AccountBadge[]
-  OwnedRelations ContactRelation[] @relation("relation_owner")
-  ContactOf      ContactRelation[] @relation("relation_contact")
-  referralsSent    Referral[] @relation("referral_referrer")
-  referralReceived Referral?  @relation("referral_referee")
 }
 
 /// Suivi d'une relation : propre à celui qui possède la carte (owner),
@@ -123,12 +123,12 @@ model ContactRelation {
 /// Journal des actions utiles (partage, réception, contact enregistré…).
 /// `dedupe_key` est unique : une même action n'est jamais comptée deux fois.
 model GamificationEvent {
-  id         String   @id @default(uuid())
+  id         String  @id @default(uuid())
   account_id String
   type       String
   subject_id String?
   source     String?
-  dedupe_key String   @unique
+  dedupe_key String  @unique
 
   created_at DateTime @default(now())
 
@@ -151,70 +151,64 @@ model AccountBadge {
   @@map("account_badges")
 }
 
-
 model Country {
-  id        String      @id @default(uuid())
+  id        String  @id @default(uuid())
   libelle   String
   code      String
-  alias     String   @unique
+  alias     String  @unique
   flag      String
   currency  String
-  is_active Boolean  @default(true)
+  is_active Boolean @default(true)
 
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-  
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  account    Account[]
+  otp        Otp[]
 
   @@map("countries")
-  account Account[]
-  otp Otp[]
 }
 
 model User {
-  id         String      @id @default(uuid())
-  civility   String
-  name       String
-  surname    String
-  picture    String?
-  birthdate  DateTime?
-  number     String      @unique
-  email      String?     @unique
+  id        String    @id @default(uuid())
+  civility  String
+  name      String
+  surname   String
+  picture   String?
+  birthdate DateTime?
+  number    String    @unique
+  email     String?   @unique
 
-
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  created_at        DateTime            @default(now())
+  updated_at        DateTime            @updatedAt
+  account           Account[]
+  businessCard      BusinessCard[]
+  companySubscriber CompanySubscriber[]
 
   @@unique([email, number])
-
   @@map("users")
-  account Account[]
-  businessCard BusinessCard[]
-  companySubscriber CompanySubscriber[]
 }
 
-model Otp{
-  id         String      @id @default(uuid())
+model Otp {
+  id         String @id @default(uuid())
   code       String
   type       String
   value      String
   country_id String
-  state      String   @default("waiting")
-  attempt    Int      @default(1)
+  state      String @default("waiting")
+  attempt    Int    @default(1)
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  country    Country @relation(fields: [country_id], references: [id], onDelete: Cascade)
+  country Country @relation(fields: [country_id], references: [id], onDelete: Cascade)
 
   @@unique([type, country_id, value])
-
-
   @@map("otps")
 }
 
-model Token{
-  id         String   @id @default(uuid())
-  token      String   @unique
+model Token {
+  id         String @id @default(uuid())
+  token      String @unique
   /// 'to_connect' (application mobile) ou 'business' (espace entreprise).
   type       String
   account_id String
@@ -230,155 +224,157 @@ model Token{
   @@map("tokens")
 }
 
-model Entity{
-  id         String      @id @default(uuid())
-  libelle    String
-  code       String      @unique
+model Entity {
+  id      String @id @default(uuid())
+  libelle String
+  code    String @unique
 
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  account    Account[]
 
   @@map("entities")
-  account Account[]
 }
 
 model Role {
-  id         String      @id @default(uuid())
-  libelle    String      @unique
+  id      String @id @default(uuid())
+  libelle String @unique
 
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  created_at DateTime     @default(now())
+  updated_at DateTime     @updatedAt
+  assignment Assignment[]
 
   @@map("roles")
-  assignment Assignment[]
 }
 
 model Assignment {
-  id         String      @id @default(uuid())
+  id         String @id @default(uuid())
   role_id    String
   account_id String
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  role Role @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  role    Role    @relation(fields: [role_id], references: [id], onDelete: Cascade)
   account Account @relation(fields: [account_id], references: [id], onDelete: Cascade)
 
   @@map("assignments")
 }
 
-model Company{
-  id         String      @id @default(uuid())
-  owner_id String
-  number     String      @unique
-  email      String      @unique
-  password   String
-  name       String
-  address    String
-  slogan     String      @default("Avec vous et partout ailleurs 💡 .")
-  logo       String?
-  offer_id String?
-  front_text_color String @default("0xff000000")
-  back_text_color String @default("0xff000000")
-  front_background_color String @default("0xffffffff")
-  back_background_color String @default("0xfff5f5f5")
-  website    String?
-  linkedin   String?
+model Company {
+  id                     String  @id @default(uuid())
+  owner_id               String
+  number                 String  @unique
+  email                  String  @unique
+  password               String
+  name                   String
+  address                String
+  slogan                 String  @default("Avec vous et partout ailleurs 💡 .")
+  logo                   String?
+  /// Logo dédié au verso de la carte (ex. version blanche pour un verso en couleur)
+  back_logo              String?
+  offer_id               String?
+  front_text_color       String  @default("0xff000000")
+  back_text_color        String  @default("0xff000000")
+  front_background_color String  @default("0xffffffff")
+  back_background_color  String  @default("0xfff5f5f5")
+  website                String?
+  linkedin               String?
   /// Design de la carte (gabarit, accent, typo, papier, logo, pub 5 s) — cf. core/domain/card/card_design.ts
-  card_design Json?
+  card_design            Json?
 
-  locked     Boolean  @default(false)
+  locked Boolean @default(false)
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  account Account @relation(fields: [owner_id], references: [id], onDelete: Cascade)
-  offer Offer? @relation(fields: [offer_id], references: [id], onDelete: Cascade)
+  account      Account             @relation(fields: [owner_id], references: [id], onDelete: Cascade)
+  offer        Offer?              @relation(fields: [offer_id], references: [id], onDelete: Cascade)
+  businessCard BusinessCard[]
+  worker       Worker[]
+  advertising  Advertising[]
+  subscribers  CompanySubscriber[]
 
   @@map("companies")
-  businessCard BusinessCard[]
-  worker Worker[]
-  advertising Advertising[]
-  subscribers CompanySubscriber[]
 }
 
 model CompanySubscriber {
-  id         String      @id @default(uuid())
-  company_id String
-  user_id    String
+  id            String  @id @default(uuid())
+  company_id    String
+  user_id       String
   is_subscribed Boolean @default(true)
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
   company Company @relation(fields: [company_id], references: [id], onDelete: Cascade)
-  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   /// Un seul abonnement par utilisateur et par entreprise (évite les états contradictoires).
   @@unique([company_id, user_id])
   @@map("companies_subscribers")
 }
 
-model BusinessCard{
-  id         String      @id @default(uuid())
-  user_id    String      @unique
-  offer_id   String
-  number     String      @unique
-  social_networks String[]  @default([])
-  email      String?     @unique
-  job        String?
-  company_id String?
-
+model BusinessCard {
+  id              String   @id @default(uuid())
+  user_id         String   @unique
+  offer_id        String
+  number          String   @unique
+  /// Second numéro facultatif affiché sur la carte
+  secondary_number String?
+  social_networks String[] @default([])
+  email           String?  @unique
+  job             String?
+  company_id      String?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  company Company? @relation(fields: [company_id], references: [id], onDelete: Cascade)
-  offer Offer @relation(fields: [offer_id], references: [id], onDelete: Cascade)
-  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  views BusinessCardView[]
+  company Company?           @relation(fields: [company_id], references: [id], onDelete: Cascade)
+  offer   Offer              @relation(fields: [offer_id], references: [id], onDelete: Cascade)
+  user    User               @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  views   BusinessCardView[]
 
   @@map("business_cards")
 }
 
 model BusinessCardView {
-  id               String   @id @default(uuid())
+  id               String @id @default(uuid())
   viewer_id        String
   business_card_id String
 
-  viewed_at        DateTime @default(now())
+  viewed_at DateTime @default(now())
 
-  viewer        Account      @relation("viewer_relation",  fields: [viewer_id],        references: [id], onDelete: Cascade)
-  business_card BusinessCard @relation(                    fields: [business_card_id], references: [id], onDelete: Cascade)
+  viewer        Account      @relation("viewer_relation", fields: [viewer_id], references: [id], onDelete: Cascade)
+  business_card BusinessCard @relation(fields: [business_card_id], references: [id], onDelete: Cascade)
 
   @@map("business_card_views")
 }
 
 model Offer {
-  id         String      @id @default(uuid())
-  libelle    String
+  id             String  @id @default(uuid())
+  libelle        String
   sharing_number Int
-  code       String      @unique
-  price     Float 
-  periodicity Int
-  description String
-  is_active Boolean  @default(true)
-  badge_color String @default("0xff000000")
+  code           String  @unique
+  price          Float
+  periodicity    Int
+  description    String
+  is_active      Boolean @default(true)
+  badge_color    String  @default("0xff000000")
 
-
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  created_at   DateTime       @default(now())
+  updated_at   DateTime       @updatedAt
+  businessCard BusinessCard[]
+  company      Company[]
 
   @@map("offers")
-  businessCard BusinessCard[]
-  company Company[]
 }
 
 model Worker {
-  id         String      @id @default(uuid())
-  account_id String 
+  id         String @id @default(uuid())
+  account_id String
   company_id String
-  state      String   @default("in_office")
+  state      String @default("in_office")
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -386,19 +382,16 @@ model Worker {
   account Account @relation(fields: [account_id], references: [id], onDelete: Cascade)
   company Company @relation(fields: [company_id], references: [id], onDelete: Cascade)
 
-
   @@unique([account_id, company_id])
-
   @@map("workers")
 }
 
 model PaymentProvider {
-  id         String      @id @default(uuid())
-  libelle    String      @unique
-  activated   Boolean    @default(true)
+  id          String  @id @default(uuid())
+  libelle     String  @unique
+  activated   Boolean @default(true)
   cover       String
   description String
-  
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -407,13 +400,13 @@ model PaymentProvider {
 }
 
 model Notification {
-  id         String      @id @default(uuid())
+  id         String           @id @default(uuid())
   account_id String
   type       NotificationType @default(OTHER)
-  title       String
+  title      String
   message    String
-  readed       Boolean    @default(false)
-  deleted    Boolean    @default(false)
+  readed     Boolean          @default(false)
+  deleted    Boolean          @default(false)
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
@@ -423,40 +416,40 @@ model Notification {
   @@map("notifications")
 }
 
-model ExchangeRequest{
-  id         String      @id @default(uuid())
-  sender_id  String
+model ExchangeRequest {
+  id           String                @id @default(uuid())
+  sender_id    String
   recipient_id String
-  status     ExchangeRequestStatus @default(WAITING) 
-  
+  status       ExchangeRequestStatus @default(WAITING)
+
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  sender Account @relation("sender_relation",fields: [sender_id], references: [id], onDelete: Cascade)
-  recipient Account @relation("recipient_relation",fields: [recipient_id], references: [id], onDelete: Cascade)
+  sender    Account @relation("sender_relation", fields: [sender_id], references: [id], onDelete: Cascade)
+  recipient Account @relation("recipient_relation", fields: [recipient_id], references: [id], onDelete: Cascade)
 
   @@map("exchanges_requests")
 }
 
 model Advertising {
-  id         String      @id @default(uuid())
-  company_id String
-  type       AdvertisingType
-  title      String
-  description String
-  is_active Boolean  @default(true)
-  is_deleted Boolean  @default(false)
-  link      String?
+  id              String          @id @default(uuid())
+  company_id      String
+  type            AdvertisingType
+  title           String
+  description     String
+  is_active       Boolean         @default(true)
+  is_deleted      Boolean         @default(false)
+  link            String?
   /// Fin de diffusion de la story (publication + 24 h). Au-delà, elle est désactivée.
-  expires_at DateTime?
+  expires_at      DateTime?
   /// Validation par l'administration : approved | pending | rejected.
-  moderation      String  @default("approved")
+  moderation      String          @default("approved")
   moderation_note String?
 
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  company Company @relation(fields: [company_id], references: [id], onDelete: Cascade)
+  company Company           @relation(fields: [company_id], references: [id], onDelete: Cascade)
   views   AdvertisingView[]
 
   @@index([is_active, expires_at])
@@ -464,32 +457,32 @@ model Advertising {
 }
 
 model AdvertisingView {
-  id             String   @id @default(uuid())
+  id             String @id @default(uuid())
   advertising_id String
   account_id     String
 
-  viewed_at      DateTime @default(now())
+  viewed_at DateTime @default(now())
 
   advertising Advertising @relation(fields: [advertising_id], references: [id], onDelete: Cascade)
-  account     Account     @relation(fields: [account_id],     references: [id], onDelete: Cascade)
+  account     Account     @relation(fields: [account_id], references: [id], onDelete: Cascade)
 
   @@map("advertising_views")
 }
 
 /// Réglages globaux de la plateforme (une seule ligne, id = "default"), pilotés depuis la console.
 model PlatformSetting {
-  id                  String   @id @default("default")
-  maintenance_mode    Boolean  @default(false)
-  maintenance_message String   @default("Maaleek fait peau neuve : l'application revient dans quelques instants.")
-  registration_open   Boolean  @default(true)
-  ads_validation      Boolean  @default(false)
-  admin_two_factor    Boolean  @default(false)
+  id                  String  @id @default("default")
+  maintenance_mode    Boolean @default(false)
+  maintenance_message String  @default("Maaleek fait peau neuve : l'application revient dans quelques instants.")
+  registration_open   Boolean @default(true)
+  ads_validation      Boolean @default(false)
+  admin_two_factor    Boolean @default(false)
 
   /// Application mobile : dernière version publiée (mise à jour proposée)
   /// et version minimale acceptée (mise à jour obligatoire en dessous).
-  app_latest_version  String   @default("1.1.2")
-  app_min_version     String   @default("1.0.0")
-  app_update_message  String   @default("")
+  app_latest_version String @default("1.1.2")
+  app_min_version    String @default("1.0.0")
+  app_update_message String @default("")
 
   updated_at DateTime @updatedAt
 
@@ -497,17 +490,33 @@ model PlatformSetting {
 }
 
 /// Notifications envoyées depuis la console d'administration.
+/// Journal des interventions de l'administration sur un compte client
+/// (modification du profil ou de la carte, réinitialisation du mot de passe…).
+model AdminAuditLog {
+  id         String @id @default(uuid())
+  admin_id   String
+  account_id String
+  action     String
+  /// Champs modifiés : { champ: { before, after } }.
+  changes    Json?
+
+  created_at DateTime @default(now())
+
+  @@index([account_id, created_at])
+  @@map("admin_audit_logs")
+}
+
 model AdminBroadcast {
-  id         String   @id @default(uuid())
+  id         String  @id @default(uuid())
   title      String
   message    String
   /// all | managers | country | direct
   audience   String
   country_id String?
   account_id String?
-  channel    String   @default("push")
-  recipients Int      @default(0)
-  delivered  Int      @default(0)
+  channel    String  @default("push")
+  recipients Int     @default(0)
+  delivered  Int     @default(0)
   sent_by    String?
 
   created_at DateTime @default(now())
@@ -518,16 +527,20 @@ model AdminBroadcast {
 
 /// Parrainage : invitation envoyée par SMS, puis inscription du filleul.
 model Referral {
-  id          String    @id @default(uuid())
+  id          String  @id @default(uuid())
   referrer_id String
-  /// Numéro invité, forme locale (chiffres, sans indicatif).
+  /// Numéro invité, forme locale (chiffres, sans indicatif) ; « mail:<email> » pour une invitation par email.
   phone       String
+  /// Email invité (canal « email »).
+  email       String?
+  /// sms | email
+  channel     String    @default("sms")
   country_id  String?
   /// Compte du filleul une fois inscrit (un seul parrain par filleul).
-  referee_id  String?   @unique
+  referee_id  String? @unique
   /// invited | joined
-  status      String    @default("invited")
-  bonus_cards Int       @default(0)
+  status      String  @default("invited")
+  bonus_cards Int     @default(0)
 
   created_at DateTime  @default(now())
   joined_at  DateTime?
@@ -537,5 +550,6 @@ model Referral {
 
   @@unique([referrer_id, phone])
   @@index([phone, status])
+  @@index([email, status])
   @@map("referrals")
 }

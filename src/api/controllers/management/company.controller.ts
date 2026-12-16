@@ -1,8 +1,8 @@
-import { Controller, Post, Res, UseGuards, Req, Body, Get, Param, Put, Query } from "@nestjs/common";
+import { Controller, Post, Res, UseGuards, Req, Body, Get, Param, Put, Query, Delete } from "@nestjs/common";
 import { EntityType } from "src/core/decorators/entity_type.decorator";
 import { EntityTypeGuard } from "src/core/guards/entity_type.guard";
 import { Response } from "express";
-import { CreateCompanyContext } from "src/app/context/company.context";
+import { CreateCompanyContext, DeleteCompanyAdminContext, UpdateCompanyAdminContext } from "src/app/context/company.context";
 import { CompanyFeature } from "src/app/features/administrator/user/company.feature";
 
 @UseGuards(EntityTypeGuard)
@@ -49,6 +49,23 @@ export class CompanyController {
         };
         const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
+    }
+
+    private send(res: Response, result: { code: string }) {
+        const status: Record<string, number> = { success: 200, bad_request: 400, unauthorized: 401, not_found: 404, conflict: 409, internal_error: 500 };
+        return res.status(status[result.code] ?? 500).json(result);
+    }
+
+    @EntityType(['Manager'])
+    @Put(':company_id/admin')
+    async updateCompany(@Param('company_id') company_id: string, @Body() context: UpdateCompanyAdminContext, @Req() req: Request, @Res() res: Response) {
+        return this.send(res, await this.companyFeature.updateCompany(company_id, context, req['user'].id));
+    }
+
+    @EntityType(['Manager'])
+    @Delete(':company_id/admin')
+    async deleteCompany(@Param('company_id') company_id: string, @Body() context: DeleteCompanyAdminContext, @Req() req: Request, @Res() res: Response) {
+        return this.send(res, await this.companyFeature.deleteCompany(company_id, req['user'].id, context.confirm_name));
     }
 
     @EntityType(['Manager'])

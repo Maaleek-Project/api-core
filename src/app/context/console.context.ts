@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
 /** PUT /admin-console/settings — chaque champ est optionnel (mise à jour partielle). */
 export class UpdatePlatformSettingsContext {
@@ -43,11 +43,22 @@ export class BroadcastContext {
     @IsNotEmpty({ message: 'Message is required .' }) @IsString() @MaxLength(400)
     message : string;
 
-    @IsIn(['all', 'managers', 'country'], { message: 'Unknown audience .' })
-    audience : 'all' | 'managers' | 'country';
+    @IsIn(['all', 'managers', 'country', 'employees', 'targets'], { message: 'Unknown audience .' })
+    audience : 'all' | 'managers' | 'country' | 'employees' | 'targets';
 
     @IsOptional() @IsString()
     country_id? : string;
+
+    /** audience « targets » : comptes choisis. */
+    @IsOptional() @IsArray() @ArrayMaxSize(500) @IsString({ each: true })
+    account_ids? : string[];
+
+    /** audience « targets » : entreprises choisies. */
+    @IsOptional() @IsArray() @ArrayMaxSize(200) @IsString({ each: true })
+    company_ids? : string[];
+
+    @IsOptional() @IsIn(['all', 'managers'])
+    company_scope? : 'all' | 'managers';
 }
 
 export class NotifyUserContext {

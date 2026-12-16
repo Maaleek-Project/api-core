@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, MaxLength, Matches } from 'class-validator';
 
 export class CreatePaymentProviderContext {
     @IsNotEmpty({ message: 'Libelle is required .' })
@@ -23,6 +23,30 @@ export class CreateCountryContext {
 
     @IsNotEmpty({ message: 'Indicatif is required .' })
     indicatif : string;
+}
+
+/** PUT /setup/update-offer/:offer_id — modification d'un forfait (champs optionnels). */
+export class UpdateOfferContext {
+    @IsOptional() @IsString() @MaxLength(60)
+    libelle? : string;
+
+    @IsOptional() @IsString() @MaxLength(30)
+    code? : string;
+
+    @IsOptional() @Matches(/^\d+$/, { message: 'Sharing number must be a whole number .' })
+    shared_number? : string;
+
+    @IsOptional() @IsString()
+    badge_color? : string;
+
+    @IsOptional() @Matches(/^\d+$/, { message: 'Periodicity must be a whole number of days .' })
+    periodicity? : string;
+
+    @IsOptional() @Matches(/^\d+(\.\d+)?$/, { message: 'Price must be a positive number .' })
+    price? : string;
+
+    @IsOptional() @IsString() @MaxLength(400)
+    description? : string;
 }
 
 export class CreateOfferContext {

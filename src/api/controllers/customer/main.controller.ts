@@ -1,5 +1,7 @@
 import { Controller,  Res, UseGuards, Req, Body, Post, Get, Put, Delete, Param, Query } from "@nestjs/common";
 import { MainFeature } from "src/app/features/customer/main.feature";
+import { companyQrSecret, verifyCompanySignature } from "src/core/domain/company/company_qr";
+import { ApiResponseUtil } from "src/app/utils/api-response.util";
 import { EntityType } from "src/core/decorators/entity_type.decorator";
 import { EntityTypeGuard } from "src/core/guards/entity_type.guard";
 import { Response } from "express";
@@ -226,7 +228,15 @@ export class MainController {
     /** Scan du QR code d'une entreprise : abonnement (idempotent). */
     @EntityType(['Customer'])
     @Put('company-subscribe/:company_id')
-    async companySubscribe(@Req() req: Request, @Param('company_id') company_id : string, @Res() res: Response) {
+    async companySubscribe(@Req() req: Request, @Param('company_id') company_id : string, @Query('sig') sig: string, @Res() res: Response) {
+        // QR signé par Maaleek : un identifiant d'entreprise seul ne suffit pas.
+        if (!verifyCompanySignature(company_id, sig, companyQrSecret())) {
+            return res.status(400).json(ApiResponseUtil.error(
+                'QR code non reconnu',
+                'Ce QR code n\'a pas été émis par Maaleek ou n\'est plus valide. Demandez à l\'entreprise son QR code à jour .',
+                'bad_request',
+            ));
+        }
         const result = await this.feature.companySubscribe(AccountDtm.fromAccountDtm(req['user']), company_id);
         const statusMap: Record<string, number> = {
             success: 200, bad_request: 400, conflict: 409,

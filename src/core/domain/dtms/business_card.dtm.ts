@@ -21,6 +21,8 @@ export interface BusinessCardCompanyDtm {
     back_text_color : string | null;
     website : string | null;
     linkedin : string | null;
+    /** Logo du verso ; à défaut le logo principal est utilisé. */
+    back_logo : string | null;
     /** null tant que l'entreprise n'a pas configuré sa carte dans le studio. */
     card_design : CardDesign | null;
 }
@@ -35,6 +37,7 @@ export function toBusinessCardCompanyDtm(company? : CompanyModel | null) : Busin
         address : company.address,
         slogan : company.slogan ?? null,
         logo : company.logo ?? null,
+        back_logo : company.back_logo ?? null,
         front_background_color : company.front_background_color ?? null,
         front_text_color : company.front_text_color ?? null,
         back_background_color : company.back_background_color ?? null,
@@ -52,6 +55,8 @@ export class BusinessCardDtm {
     email : string;
     job : string;
     social_networks : string[];
+    /** Second numéro facultatif. */
+    secondary_number : string | null = null;
     company : BusinessCardCompanyDtm | null;
 
     constructor(id : string, user : UserDtm, number : string, email : string, job : string, social_networks : string[] = [], company : BusinessCardCompanyDtm | null = null) {
@@ -65,7 +70,7 @@ export class BusinessCardDtm {
     }
 
     static fromBusinessCardDtm(businessCard : BusinessCardModel) : BusinessCardDtm {
-        return new BusinessCardDtm(
+        const dtm = new BusinessCardDtm(
             businessCard.id, 
             UserDtm.fromUserDtm(businessCard.user), 
             `${businessCard.number}`, 
@@ -73,5 +78,7 @@ export class BusinessCardDtm {
             businessCard.job, 
             businessCard.social_networks, 
             toBusinessCardCompanyDtm(businessCard.company));
+        dtm.secondary_number = businessCard.secondary_number?.trim() || null;
+        return dtm;
     }
 }

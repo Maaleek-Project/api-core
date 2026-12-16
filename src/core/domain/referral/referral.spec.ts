@@ -1,4 +1,4 @@
-import { generateReferralCode, invitationSms, normalizePhone, normalizeReferralCode, referralLink } from './referral';
+import { emailInvitationKey, generateReferralCode, invitationEmail, invitationSms, maskRecipient, normalizeEmail, normalizePhone, normalizeReferralCode, referralLink } from './referral';
 
 describe('referral', () => {
     it('génère des codes lisibles de 6 caractères', () => {
@@ -29,5 +29,17 @@ describe('referral', () => {
         expect(sms).toContain(link);
         expect(sms).toContain('mon code AB3K9Z');
         expect(invitationSms({ firstName: 'Awa', link, code: 'AB3K9Z', onMaaleek: true })).not.toContain('code');
+    });
+
+    it("prépare l'invitation par email", () => {
+        expect(normalizeEmail('  Awa.K@Gmail.COM ')).toBe('awa.k@gmail.com');
+        expect(normalizeEmail('pas-un-email')).toBeNull();
+        expect(emailInvitationKey('awa@x.ci')).toBe('mail:awa@x.ci');
+        expect(maskRecipient({ phone: 'mail:awa@x.ci', email: 'awa@x.ci' })).toBe('a•••@x.ci');
+        expect(maskRecipient({ phone: '0708227817' })).toBe('•••• 17');
+        const mail = invitationEmail({ firstName: 'Awa', link: 'https://maaleek.com/r/AB3K9Z', code: 'AB3K9Z', onMaaleek: false });
+        expect(mail.subject).toContain('Awa');
+        expect(mail.body).toContain('https://maaleek.com/r/AB3K9Z');
+        expect(mail.body).toContain('AB3K9Z');
     });
 });

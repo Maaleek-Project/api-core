@@ -1,3 +1,4 @@
+import { CompanyQrService } from "src/core/services/company_qr.service";
 import { ReminderRepo } from "src/app/repo/reminder_repo";
 import { PlatformSettingsService } from "src/core/services/platform_settings.service";
 import { ShareRepo } from "src/app/repo/share_repo";
@@ -32,6 +33,7 @@ import { BusinessCardRepo } from "src/app/repo/business_card_repo"
     imports: [],
     controllers: [WorkerController, SettingController, AdvertisingController, DashboardController],
     providers: [
+        CompanyQrService,
         ReminderRepo,
         PlatformSettingsService,
         AccountRepo,

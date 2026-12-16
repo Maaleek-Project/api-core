@@ -1,4 +1,6 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleInit, Optional } from '@nestjs/common';
+import { PrismaService } from 'src/prisma.service';
+import { translate } from 'src/core/i18n/translate';
 import * as admin from 'firebase-admin';
 import { google } from 'googleapis';
 
@@ -8,7 +10,7 @@ export class FirebaseService implements OnModuleInit {
   private database: admin.firestore.Firestore;
   private readonly MESSAGING_SCOPE: string = process.env.MESSAGING_SCOPE as string;
 
-  constructor() {}
+  constructor(@Optional() private readonly prisma?: PrismaService) {}
 
   onModuleInit() {
     if (!admin.apps.length)
@@ -46,16 +48,38 @@ export class FirebaseService implements OnModuleInit {
         })
     }
 
-    async toPush(deviceToken: string, title: string, body: string): Promise<any> {
+    /** Langue du destinataire (compte rattaché au jeton FCM). */
+    private async languageOf(deviceToken: string): Promise<'fr' | 'en'> {
+        try {
+            const account = await this.prisma?.account.findUnique({ where: { fcm_token: deviceToken }, select: { language: true } });
+            return account?.language === 'en' ? 'en' : 'fr';
+        } catch {
+            return 'fr';
+        }
+    }
+
+    /**
+     * Notification push affichée par le système, même application fermée :
+     * priorité haute + canal Android « push_notification » (son, bandeau).
+     * Le tap ouvre l'application sur l'écran indiqué par `route`.
+     */
+    async toPush(deviceToken: string, title: string, body: string, route = 'notifications'): Promise<any> {
+        if (!deviceToken) return null;
         const accessToken = await this.getAccessToken();
         if (accessToken) {
+            const lang = await this.languageOf(deviceToken);
+            const t = translate(title, lang);
+            const b = translate(body, lang);
             const payload = {
                 message: {
                     token: deviceToken,
-                    notification: {
-                        title: title,
-                        body: body
-                    }
+                    notification: { title: t, body: b },
+                    data: { route, click_action: 'FLUTTER_NOTIFICATION_CLICK' },
+                    android: {
+                        priority: 'HIGH',
+                        notification: { channel_id: 'push_notification', sound: 'default', default_vibrate_timings: true },
+                    },
+                    apns: { payload: { aps: { sound: 'default', badge: 1 } } },
                 }
             }
             const response = await fetch(process.env.PUSH_NOTIFICATION_URL!, {

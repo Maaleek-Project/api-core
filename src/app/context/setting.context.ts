@@ -1,4 +1,4 @@
-import { IsDateString, IsNotEmpty, IsOptional, ValidateIf } from 'class-validator';
+import { IsDateString, IsNotEmpty, IsOptional, IsString, Matches, ValidateIf } from 'class-validator';
 
 export  class UpdateCustomerContext {
 
@@ -47,5 +47,10 @@ export class UpdateBusinessCardContext {
 
     @IsOptional()
     portfolio_link? : string;
+
+    /** Second numéro facultatif ; chaîne vide pour le retirer. */
+    @IsOptional() @ValidateIf((_, v) => v !== null && v !== '') @IsString()
+    @Matches(/^\+?[0-9 ().-]{6,24}$/, { message: 'Second numéro invalide .' })
+    secondary_number? : string | null;
 
 }

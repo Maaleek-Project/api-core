@@ -1,3 +1,4 @@
+import { CustomerAccountFeature } from "src/app/features/administrator/user/customer_account.feature";
 import { GrowthRepo } from "src/app/repo/growth_repo";
 import { ReminderRepo } from "src/app/repo/reminder_repo";
 import { AdminConsoleController } from "./admin_console.controller";
@@ -52,6 +53,7 @@ import { FirebaseService } from "src/core/services/firebase.service";
         PrismaService,
         OfferRepo,
         CustomerFeature,
+        CustomerAccountFeature,
         CompanyFeature,
         ShareRepo,
         SmsService,

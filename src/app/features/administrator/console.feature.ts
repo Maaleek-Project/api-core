@@ -5,13 +5,29 @@ import { NotificationRepo } from "src/app/repo/notification_repo";
 import { ApiResponseUtil } from "src/app/utils/api-response.util";
 import { storyExpiry } from "src/core/domain/advertising/advertising.policy";
 import { isRealFcmToken } from "src/core/domain/network/company_move";
+import { personalize, Recipient } from "src/core/domain/notifications/personalize";
 import { AccountModel } from "src/core/domain/models/account.model";
 import { FirebaseService } from "src/core/services/firebase.service";
 import { PlatformSettingsPatch, PlatformSettingsService } from "src/core/services/platform_settings.service";
 import { SmsService } from "src/core/services/sms.service";
 import { PrismaService } from "src/prisma.service";
 
-export type BroadcastAudience = 'all' | 'managers' | 'country';
+export type BroadcastAudience = 'all' | 'managers' | 'country' | 'employees' | 'targets';
+
+export interface BroadcastInput {
+    title: string;
+    message: string;
+    audience: BroadcastAudience;
+    country_id?: string;
+    /** audience « targets » : utilisateurs choisis un à un. */
+    account_ids?: string[];
+    /** audience « targets » : entreprises choisies (gérant + employés, ou gérant seul). */
+    company_ids?: string[];
+    company_scope?: 'all' | 'managers';
+}
+
+/** Destinataire d'une diffusion, avec de quoi personnaliser le texte. */
+type Target = { id: string; fcm_token: string } & Recipient;
 
 /**
  * Console d'administration : réglages de la plateforme, validation des publicités,
@@ -106,7 +122,7 @@ export class ConsoleFeature {
     // ── Notifications ───────────────────────────────────────────
 
     /** Notification groupée (push + centre de notifications de l'app). */
-    async broadcast(input: { title: string; message: string; audience: BroadcastAudience; country_id?: string }, sentBy: string) {
+    async broadcast(input: BroadcastInput, sentBy: string) {
         try {
             const title = input.title?.trim();
             const message = input.message?.trim();
@@ -117,10 +133,11 @@ export class ConsoleFeature {
                 return ApiResponseUtil.error('Pays requis', 'Choisissez le pays ciblé .', 'bad_request');
             }
 
-            const where = input.audience === 'managers'
-                ? { locked: false, company: { some: {} } }
-                : { locked: false, entity: { code: 'Customer' }, ...(input.audience === 'country' ? { country_id: input.country_id } : {}) };
-            const accounts = await this.prisma.account.findMany({ where, select: { id: true, fcm_token: true } });
+            if (input.audience === 'targets' && !input.account_ids?.length && !input.company_ids?.length) {
+                return ApiResponseUtil.error('Destinataires requis', 'Choisissez au moins un utilisateur ou une entreprise .', 'bad_request');
+            }
+
+            const accounts = await this.resolveAudience(input);
             if (accounts.length === 0) {
                 return ApiResponseUtil.error('Aucun destinataire', 'Personne ne correspond à cette cible .', 'bad_request');
             }
@@ -128,6 +145,7 @@ export class ConsoleFeature {
             const record = await this.prisma.adminBroadcast.create({
                 data: {
                     title, message, audience: input.audience, country_id: input.country_id ?? null,
+                    account_id: input.audience === 'targets' && accounts.length === 1 ? accounts[0].id : null,
                     channel: 'push', recipients: accounts.length, sent_by: sentBy,
                 },
             });
@@ -161,11 +179,12 @@ export class ConsoleFeature {
 
             let delivered = 0;
             if (input.channel === 'sms') {
-                const ok = await this.smsService.send(`${account.country.code}${account.user.number}`, `${title} — ${message}`);
+                const who = { firstName: account.user.surname, lastName: account.user.name };
+                const ok = await this.smsService.send(`${account.country.code}${account.user.number}`, `${personalize(title, who)} — ${personalize(message, who)}`);
                 if (!ok) return ApiResponseUtil.error('SMS non envoyé', 'Le fournisseur SMS n\'a pas accepté le message, réessayez plus tard .', 'internal_error');
                 delivered = 1;
             } else {
-                delivered = await this.deliver([account], title, message);
+                delivered = await this.deliver([{ id: account.id, fcm_token: account.fcm_token, firstName: account.user.surname, lastName: account.user.name }], title, message);
             }
 
             await this.prisma.adminBroadcast.create({
@@ -185,20 +204,104 @@ export class ConsoleFeature {
         return ApiResponseUtil.ok(rows, '', 'Historique des notifications .');
     }
 
+    /** Recherche de destinataires (utilisateurs et entreprises) pour une notification ciblée. */
+    async searchRecipients(query: string) {
+        const q = (query ?? '').trim();
+        if (q.length < 2) return ApiResponseUtil.ok({ users: [], companies: [] }, '', '');
+        const contains = { contains: q, mode: 'insensitive' as const };
+        const [users, companies] = await Promise.all([
+            this.prisma.account.findMany({
+                where: {
+                    locked: false,
+                    entity: { code: 'Customer' },
+                    OR: [{ login: { contains: q } }, { user: { OR: [{ name: contains }, { surname: contains }, { email: contains }, { number: { contains: q } }] } }],
+                },
+                select: {
+                    id: true, fcm_token: true,
+                    user: { select: { civility: true, name: true, surname: true, number: true, picture: true } },
+                    worker: { where: { state: 'in_office' }, select: { company: { select: { name: true } } }, take: 1 },
+                },
+                take: 15,
+            }),
+            this.prisma.company.findMany({
+                where: { OR: [{ name: contains }, { email: contains }, { number: { contains: q } }] },
+                select: { id: true, name: true, logo: true, _count: { select: { worker: { where: { state: 'in_office' } } } } },
+                take: 10,
+            }),
+        ]);
+        return ApiResponseUtil.ok({
+            users: users.map(a => ({
+                account_id: a.id,
+                name: `${a.user.surname} ${a.user.name}`.trim(),
+                phone: a.user.number,
+                picture: a.user.picture,
+                company: a.worker[0]?.company.name ?? null,
+                reachable: isRealFcmToken(a.fcm_token),
+            })),
+            companies: companies.map(c => ({ company_id: c.id, name: c.name, logo: c.logo, employees: c._count.worker })),
+        }, '', '');
+    }
+
+    /** Comptes visés par une diffusion, avec prénom / nom / entreprise pour la personnalisation. */
+    private async resolveAudience(input: BroadcastInput): Promise<Target[]> {
+        const select = {
+            id: true, fcm_token: true,
+            user: { select: { name: true, surname: true } },
+            company: { select: { name: true }, take: 1 },
+            worker: { where: { state: 'in_office' }, select: { company: { select: { name: true } } }, take: 1 },
+        };
+        const toTarget = (a: any): Target => ({
+            id: a.id,
+            fcm_token: a.fcm_token,
+            firstName: a.user?.surname,
+            lastName: a.user?.name,
+            company: a.worker?.[0]?.company.name ?? a.company?.[0]?.name ?? null,
+        });
+
+        let where: any;
+        switch (input.audience) {
+            case 'managers':
+                where = { locked: false, company: { some: {} } };
+                break;
+            case 'employees':
+                where = { locked: false, worker: { some: { state: 'in_office' } } };
+                break;
+            case 'targets': {
+                const companyIds = input.company_ids ?? [];
+                const viaCompany = companyIds.length === 0 ? [] : input.company_scope === 'managers'
+                    ? [{ company: { some: { id: { in: companyIds } } } }]
+                    : [
+                        { company: { some: { id: { in: companyIds } } } },
+                        { worker: { some: { state: 'in_office', company_id: { in: companyIds } } } },
+                    ];
+                where = { locked: false, OR: [...(input.account_ids?.length ? [{ id: { in: input.account_ids } }] : []), ...viaCompany] };
+                break;
+            }
+            default:
+                where = { locked: false, entity: { code: 'Customer' }, ...(input.audience === 'country' ? { country_id: input.country_id } : {}) };
+        }
+        const rows = await this.prisma.account.findMany({ where, select });
+        return rows.map(toTarget);
+    }
+
     /** Enregistre la notification dans l'app et envoie les push. Retourne le nombre de push acceptés. */
-    private async deliver(accounts: { id: string; fcm_token: string }[], title: string, message: string): Promise<number> {
+    /** Les variables {prenom}, {nom}, {entreprise} sont remplacées pour chaque destinataire. */
+    private async deliver(accounts: ({ id: string; fcm_token: string } & Recipient)[], title: string, message: string): Promise<number> {
+        const textFor = (a: Recipient) => ({ title: personalize(title, a), message: personalize(message, a) });
         await this.notificationRepo.saveMany(accounts.map(a => ({
             id: uuidv4(),
             account: { id: a.id } as AccountModel,
-            title,
-            message,
+            ...textFor(a),
             type: NotificationType.OTHER,
         })));
         let delivered = 0;
         const targets = accounts.filter(a => isRealFcmToken(a.fcm_token));
         for (let i = 0; i < targets.length; i += 200) {
             const results = await Promise.allSettled(
-                targets.slice(i, i + 200).map(a => this.firebaseService.toPush(a.fcm_token, title, message)),
+                targets.slice(i, i + 200).map(a => {
+                    const text = textFor(a);
+                    return this.firebaseService.toPush(a.fcm_token, text.title, text.message);
+                }),
             );
             delivered += results.filter(r => r.status === 'fulfilled').length;
         }

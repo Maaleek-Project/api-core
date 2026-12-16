@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsOptional, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, MaxLength, ValidateIf } from 'class-validator';
 
 export class ExchangeRequestContext {
     @IsNotEmpty({ message: 'Request sender id is required .' })
@@ -40,10 +40,18 @@ export class TouchBusinessCardContext {
 
 /** Partage de sa carte par SMS (invitation / parrainage). */
 export class ReferralInviteContext {
-    @IsNotEmpty({ message: 'Number is required .' })
+    /** Invitation par SMS. */
+    @ValidateIf(o => !o.email)
+    @IsNotEmpty({ message: 'Number or email is required .' })
     @IsString()
     @MaxLength(30)
-    number : string;
+    number? : string;
+
+    /** Invitation par email. */
+    @IsOptional()
+    @IsString()
+    @MaxLength(120)
+    email? : string;
 
     @IsOptional()
     @IsString()

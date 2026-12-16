@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Post, Put, Res, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
-import { CreateCountryContext, CreateOfferContext, CreatePaymentProviderContext } from "src/app/context/setup.context";
+import { CreateCountryContext, CreateOfferContext, CreatePaymentProviderContext, UpdateOfferContext } from "src/app/context/setup.context";
 import { PaymentProviderFeature } from "src/app/features/administrator/setting/setup/payment_provider.feature";
 import { EntityTypeGuard } from "src/core/guards/entity_type.guard";
 import { Response } from "express";
@@ -115,6 +115,14 @@ export class SetupController {
         };
         const status = statusMap[create.code] ?? 500;
         return res.status(status).json(create);
+    }
+
+    @EntityType(['Manager'])
+    @Put('update-offer/:offer_id')
+    async updateOffer(@Param('offer_id') offer_id : string, @Body() context : UpdateOfferContext, @Res() res: Response) {
+        const result = await this.offer.updateOffer(offer_id, context);
+        const statusMap: Record<string, number> = { success: 200, bad_request: 400, not_found: 404, conflict: 409, internal_error: 500 };
+        return res.status(statusMap[result.code] ?? 500).json(result);
     }
 
     @EntityType(['Manager'])

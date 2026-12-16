@@ -8,6 +8,8 @@ import { ApiResponseUtil } from "src/app/utils/api-response.util";
 import { chartWindow, ChartFilter } from "src/core/domain/insights/chart_window";
 import { dailySeries, trend } from "src/core/domain/insights/insights.util";
 import { PrismaService } from "src/prisma.service";
+import { GamificationEventType } from "src/core/domain/gamification/gamification.catalog";
+import { sharePeriods, Window } from "src/core/domain/insights/periods";
 
 const DAY = 86400000;
 
@@ -41,7 +43,7 @@ export class AdminDashboardFeature {
 
             const [users, usersNew, usersPrev, companies, companiesNew, companiesPrev, shares, sharesNew, sharesPrev,
                    activeAds, adsNew, adsPrev, users7, companies7, ads7, pendingAds,
-                   reminders, remindersNew, remindersPrev] =
+                   reminders, remindersNew, remindersPrev, relations] =
                 await Promise.all([
                     this.prisma.account.count({ where: customers }),
                     this.prisma.account.count({ where: { ...customers, ...period(last30, now) } }),
@@ -62,6 +64,7 @@ export class AdminDashboardFeature {
                     this.reminderRepo.count(),
                     this.reminderRepo.count(last30, now),
                     this.reminderRepo.count(prev30, last30),
+                    this.professionalRelations(),
                 ]);
 
             const kpi = (value: number, current: number, previous: number) =>
@@ -75,11 +78,99 @@ export class AdminDashboardFeature {
                 active_ads: kpi(activeAds, adsNew, adsPrev),
                 // Prises de contact lancées depuis l'app (appel, SMS, e-mail…).
                 reminders: kpi(reminders, remindersNew, remindersPrev),
+                // Relations pro créées : l'utilisateur confirme qu'un contact relancé lui a répondu.
+                professional_relations: kpi(
+                    relations.length,
+                    relations.filter(d => d >= last30).length,
+                    relations.filter(d => d >= prev30 && d < last30).length,
+                ),
                 last_7_days: { users: users7, companies: companies7, ads: ads7 },
                 pending_ads: pendingAds,
             }, '', 'Indicateurs 🎉 .');
         } catch (e) {
             return ApiResponseUtil.error('Erreur interne', 'Impossible de charger les indicateurs .', 'internal_error');
+        }
+    }
+
+    /**
+     * Date de création de chaque relation pro : première confirmation « Oui, il m'a répondu »
+     * pour un couple (utilisateur, contact). Les confirmations suivantes ne comptent pas.
+     */
+    private async professionalRelations(): Promise<Date[]> {
+        const pairs = await this.prisma.gamificationEvent.groupBy({
+            by: ['account_id', 'subject_id'],
+            where: { type: GamificationEventType.REPLY_CONFIRMED },
+            _min: { created_at: true },
+        });
+        return pairs.map(p => p._min.created_at).filter((d): d is Date => d != null);
+    }
+
+    /**
+     * Partages de cartes (30 j, trimestre, année, détail par trimestre)
+     * et parrainage (invitations SMS / email, inscrits, cartes gagnées).
+     */
+    async sharing() {
+        try {
+            const now = new Date();
+            const p = sharePeriods(now);
+            const shares = (w: Window) => this.shareRepo.count(w.from, w.to);
+            const compared = async (c: { current: Window; previous: Window }) => {
+                const [current, previous] = await Promise.all([shares(c.current), shares(c.previous)]);
+                return { value: current, previous, trend_percent: trend(current, previous) };
+            };
+            const [last30, quarter, year, quarters] = await Promise.all([
+                compared(p.last30),
+                compared(p.quarter),
+                compared(p.year),
+                Promise.all(p.quarters.map(async q => ({ label: q.label, future: q.future, value: q.future ? 0 : await shares(q) }))),
+            ]);
+
+            const since30 = p.last30.current.from;
+            const [byChannel, joined, joined30, invited30, bonus, referrers] = await Promise.all([
+                this.prisma.referral.groupBy({ by: ['channel'], _count: { _all: true } }),
+                this.prisma.referral.count({ where: { status: 'joined' } }),
+                this.prisma.referral.count({ where: { status: 'joined', joined_at: { gte: since30 } } }),
+                this.prisma.referral.count({ where: { created_at: { gte: since30 } } }),
+                this.prisma.referral.aggregate({ _sum: { bonus_cards: true } }),
+                this.prisma.referral.groupBy({ by: ['referrer_id'] }),
+            ]);
+            const channel = (c: string) => byChannel.find(b => b.channel === c)?._count._all ?? 0;
+            const invited = byChannel.reduce((s, b) => s + b._count._all, 0);
+
+            return ApiResponseUtil.ok({
+                shares: {
+                    last_30_days: last30,
+                    quarter: { label: p.quarter.label, ...quarter },
+                    year: { label: p.year.label, ...year },
+                    quarters,
+                },
+                referral: {
+                    invited,
+                    invited_sms: channel('sms'),
+                    invited_email: channel('email'),
+                    joined,
+                    conversion_percent: invited ? Math.round((joined / invited) * 1000) / 10 : null,
+                    cards_earned: bonus._sum.bonus_cards ?? 0,
+                    referrers: referrers.length,
+                    last_30_days: { invited: invited30, joined: joined30 },
+                },
+            }, '', 'Partages et parrainage .');
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Impossible de charger les partages .', 'internal_error');
+        }
+    }
+
+    /** Relations pro créées par jour sur la fenêtre demandée. */
+    async relationsChart(filter: ChartFilter, from?: string, to?: string) {
+        const window = chartWindow(filter, new Date(), from, to);
+        if (window == null) {
+            return ApiResponseUtil.error('Période invalide', 'Choisissez une date de début et de fin valides (366 jours maximum) .', 'bad_request');
+        }
+        try {
+            const dates = (await this.professionalRelations()).filter(d => d >= window.since);
+            return ApiResponseUtil.ok(dailySeries(dates, window.since, window.days), '', 'Relations pro par jour .');
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Impossible de charger les relations .', 'internal_error');
         }
     }
 

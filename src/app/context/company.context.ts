@@ -4,6 +4,36 @@ import { CARD_FONTS, CARD_PAPERS, CARD_TEMPLATES, LOGO_ANIMATIONS, LOGO_ICONS, L
 /** #RRGGBB ou 0xAARRGGBB */
 const COLOR_PATTERN = /^(#[0-9a-fA-F]{6}|0x[0-9a-fA-F]{8})$/;
 
+/** PUT /company/:id — correction des informations d'une entreprise par l'administration. */
+export class UpdateCompanyAdminContext {
+    @IsOptional() @IsString() @MaxLength(120)
+    name? : string;
+
+    @IsOptional() @IsString() @MaxLength(120)
+    email? : string;
+
+    @IsOptional() @IsString() @Matches(/^\+?[0-9 ]{6,20}$/, { message: 'Numéro invalide .' })
+    number? : string;
+
+    @IsOptional() @IsString() @MaxLength(200)
+    address? : string;
+
+    @IsOptional() @IsString() @MaxLength(120)
+    slogan? : string;
+
+    @IsOptional() @IsString() @MaxLength(200)
+    website? : string;
+
+    @IsOptional() @IsString() @MaxLength(200)
+    linkedin? : string;
+}
+
+/** DELETE /company/:id — confirmation par le nom exact de l'entreprise. */
+export class DeleteCompanyAdminContext {
+    @IsNotEmpty({ message: 'Confirmation is required .' }) @IsString() @MaxLength(120)
+    confirm_name : string;
+}
+
 export class CreateCompanyContext {
 
     @IsNotEmpty({ message: 'Company name is required .' })

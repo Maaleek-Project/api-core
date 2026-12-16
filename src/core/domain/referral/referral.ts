@@ -50,3 +50,36 @@ export function invitationSms(input: { firstName: string; link: string; code: st
         : `Bonjour, je vous partage ma carte de visite Maaleek : ${input.link} `
           + `Inscrivez-vous avec mon code ${input.code} pour la recevoir automatiquement. — ${input.firstName}`;
 }
+
+/** Email : forme canonique (minuscules, sans espaces), ou null s'il est invalide. */
+export function normalizeEmail(raw?: string | null): string | null {
+    const email = (raw ?? '').trim().toLowerCase();
+    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null;
+}
+
+/**
+ * Clé d'une invitation par email dans la colonne `phone` (unique par parrain).
+ * Préfixée pour ne jamais être confondue avec un numéro.
+ */
+export function emailInvitationKey(email: string): string {
+    return `mail:${email}`;
+}
+
+/** Destinataire masqué pour l'affichage : « •••• 17 » ou « a•••@gmail.com ». */
+export function maskRecipient(input: { phone: string; email?: string | null }): string {
+    if (input.email) {
+        const [user, domain] = input.email.split('@');
+        return `${user.slice(0, 1)}•••@${domain}`;
+    }
+    return input.phone.length > 2 ? `•••• ${input.phone.slice(-2)}` : input.phone;
+}
+
+/** Email d'invitation (envoyé depuis la messagerie de l'utilisateur). */
+export function invitationEmail(input: { firstName: string; link: string; code: string; onMaaleek: boolean }): { subject: string; body: string } {
+    const subject = `${input.firstName} vous partage sa carte de visite Maaleek`;
+    const body = input.onMaaleek
+        ? `Bonjour,\n\nVoici ma carte de visite sur Maaleek : ${input.link}\n\nOuvrez ce lien depuis votre téléphone pour l'ajouter à vos contacts.\n\n${input.firstName}`
+        : `Bonjour,\n\nJe vous partage ma carte de visite Maaleek : ${input.link}\n\n`
+          + `Inscrivez-vous gratuitement avec mon code ${input.code} pour la recevoir automatiquement dans vos contacts.\n\n${input.firstName}`;
+    return { subject, body };
+}
