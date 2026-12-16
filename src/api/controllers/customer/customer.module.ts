@@ -1,3 +1,4 @@
+import { SmsService } from "src/core/services/sms.service";
 import { ReferralFeature } from "src/app/features/shared/referral.feature";
 import { PlatformSettingsService } from "src/core/services/platform_settings.service";
 import { Module } from "@nestjs/common";
@@ -29,6 +30,7 @@ import { JobLockService } from "src/core/services/job_lock.service";
     controllers : [UserController, MainController],
     providers : [
         ReferralFeature,
+        SmsService,
         PlatformSettingsService,
         AccountRepo,
         UserRepo,

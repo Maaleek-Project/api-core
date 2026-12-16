@@ -9,7 +9,7 @@ import { personalize, Recipient } from "src/core/domain/notifications/personaliz
 import { AccountModel } from "src/core/domain/models/account.model";
 import { FirebaseService } from "src/core/services/firebase.service";
 import { PlatformSettingsPatch, PlatformSettingsService } from "src/core/services/platform_settings.service";
-import { SmsService } from "src/core/services/sms.service";
+import { SmsService, smsSegments, toWassoyaNumber } from "src/core/services/sms.service";
 import { PrismaService } from "src/prisma.service";
 
 export type BroadcastAudience = 'all' | 'managers' | 'country' | 'employees' | 'targets';
@@ -27,7 +27,17 @@ export interface BroadcastInput {
 }
 
 /** Destinataire d'une diffusion, avec de quoi personnaliser le texte. */
-type Target = { id: string; fcm_token: string } & Recipient;
+type Target = { id: string; fcm_token: string; phone?: string } & Recipient;
+
+export interface SmsCampaignInput extends Omit<BroadcastInput, 'title' | 'message' | 'audience'> {
+    name: string;
+    content: string;
+    audience: BroadcastAudience | 'numbers';
+    numbers?: string[];
+}
+
+/** Numéros envoyés à Wassoya par requête de campagne. */
+const SMS_CAMPAIGN_CHUNK = 1000;
 
 /**
  * Console d'administration : réglages de la plateforme, validation des publicités,
@@ -204,6 +214,119 @@ export class ConsoleFeature {
         return ApiResponseUtil.ok(rows, '', 'Historique des notifications .');
     }
 
+    // ── SMS (Wassoya) ───────────────────────────────────────────
+
+    /** Solde du portefeuille SMS. */
+    async smsBalance() {
+        const balance = await this.smsService.balance();
+        if (balance == null) {
+            return ApiResponseUtil.error('Solde indisponible', 'Le fournisseur SMS ne répond pas, réessayez plus tard .', 'internal_error');
+        }
+        return ApiResponseUtil.ok(balance, '', 'Solde SMS .');
+    }
+
+    /** Numéros visés par une campagne (dédoublonnés, format international). */
+    private async smsRecipients(input: SmsCampaignInput): Promise<{ numbers: string[]; invalid: number }> {
+        if (input.audience === 'numbers') {
+            const raw = (input.numbers ?? []).map(n => n.trim()).filter(Boolean);
+            const valid = raw.map(toWassoyaNumber).filter(n => n.length >= 10 && n.length <= 15);
+            return { numbers: [...new Set(valid)], invalid: raw.length - valid.length };
+        }
+        const targets = await this.resolveAudience({ ...input, title: input.name, message: input.content, audience: input.audience as BroadcastAudience });
+        const numbers = targets.map(t => t.phone ?? '').filter(n => n.length >= 10);
+        return { numbers: [...new Set(numbers)], invalid: targets.length - numbers.length };
+    }
+
+    private smsAudienceError(input: SmsCampaignInput) {
+        if (input.audience === 'country' && !input.country_id) {
+            return ApiResponseUtil.error('Pays requis', 'Choisissez le pays ciblé .', 'bad_request');
+        }
+        if (input.audience === 'targets' && !input.account_ids?.length && !input.company_ids?.length) {
+            return ApiResponseUtil.error('Destinataires requis', 'Choisissez au moins un utilisateur ou une entreprise .', 'bad_request');
+        }
+        if (input.audience === 'numbers' && !input.numbers?.length) {
+            return ApiResponseUtil.error('Numéros requis', 'Collez au moins un numéro au format international (+225…) .', 'bad_request');
+        }
+        return null;
+    }
+
+    /** Estimation avant envoi : destinataires, segments, solde. */
+    async smsEstimate(input: SmsCampaignInput) {
+        try {
+            const invalid = this.smsAudienceError(input);
+            if (invalid) return invalid;
+            const [{ numbers, invalid: skipped }, balance] = await Promise.all([this.smsRecipients(input), this.smsService.balance()]);
+            const segments = smsSegments(input.content ?? '');
+            return ApiResponseUtil.ok({
+                recipients: numbers.length, skipped, segments,
+                total_segments: numbers.length * segments,
+                balance: balance?.balance ?? null, currency: balance?.currency ?? 'XOF',
+            }, '', 'Estimation de la campagne .');
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Estimation impossible .', 'internal_error');
+        }
+    }
+
+    /** Envoie une campagne SMS via Wassoya et l'enregistre dans l'historique. */
+    async smsCampaign(input: SmsCampaignInput, sentBy: string) {
+        try {
+            const name = input.name?.trim();
+            const content = input.content?.trim();
+            if (!name || !content) {
+                return ApiResponseUtil.error('Champs manquants', 'Renseignez le nom de la campagne et le message .', 'bad_request');
+            }
+            const invalid = this.smsAudienceError(input);
+            if (invalid) return invalid;
+
+            const { numbers } = await this.smsRecipients(input);
+            if (numbers.length === 0) {
+                return ApiResponseUtil.error('Aucun destinataire', 'Aucun numéro valide ne correspond à cette cible .', 'bad_request');
+            }
+
+            const chunks: string[][] = [];
+            for (let i = 0; i < numbers.length; i += SMS_CAMPAIGN_CHUNK) chunks.push(numbers.slice(i, i + SMS_CAMPAIGN_CHUNK));
+            let sent = 0, cost = 0, error: string | undefined, paymentRequired = false;
+            const ids: string[] = [];
+            for (const [i, chunk] of chunks.entries()) {
+                const label = chunks.length > 1 ? `${name} (${i + 1}/${chunks.length})` : name;
+                const result = await this.smsService.campaign(label, chunk, content);
+                if (!result.ok) {
+                    error = result.error;
+                    paymentRequired = result.status === 402;
+                    break;
+                }
+                sent += result.totalRecipients ?? chunk.length;
+                cost += result.totalCost ?? 0;
+                if (result.campaignId) ids.push(result.campaignId);
+            }
+
+            const record = await this.prisma.smsCampaign.create({
+                data: {
+                    name, content, audience: input.audience, country_id: input.country_id ?? null,
+                    recipients: sent, segments: smsSegments(content), cost: sent ? cost : null,
+                    status: sent > 0 ? 'SUBMITTED' : 'FAILED', provider_id: ids.join(',') || null,
+                    error: error ?? null, sent_by: sentBy,
+                },
+            });
+
+            if (sent === 0) {
+                return paymentRequired
+                    ? ApiResponseUtil.error('Solde insuffisant', 'Le solde SMS ne couvre pas cette campagne : rechargez le compte Wassoya .', 'payment_required')
+                    : ApiResponseUtil.error('Campagne refusée', `Le fournisseur SMS a refusé l'envoi${error ? ` : ${error}` : ''} .`, 'bad_request');
+            }
+            const partial = sent < numbers.length ? ` (${numbers.length - sent} non envoyés : ${paymentRequired ? 'solde insuffisant' : error ?? 'erreur'})` : '';
+            return ApiResponseUtil.ok(record, 'Campagne envoyée', `${sent} SMS envoyés${cost ? ` pour ${cost} XOF` : ''}${partial} .`);
+        } catch (e) {
+            this.logger.error('smsCampaign', e as Error);
+            return ApiResponseUtil.error('Erreur interne', 'Impossible d\'envoyer la campagne .', 'internal_error');
+        }
+    }
+
+    async smsCampaigns() {
+        const rows = await this.prisma.smsCampaign.findMany({ orderBy: { created_at: 'desc' }, take: 50 });
+        return ApiResponseUtil.ok(rows, '', 'Historique des campagnes SMS .');
+    }
+
     /** Recherche de destinataires (utilisateurs et entreprises) pour une notification ciblée. */
     async searchRecipients(query: string) {
         const q = (query ?? '').trim();
@@ -246,13 +369,15 @@ export class ConsoleFeature {
     private async resolveAudience(input: BroadcastInput): Promise<Target[]> {
         const select = {
             id: true, fcm_token: true,
-            user: { select: { name: true, surname: true } },
+            user: { select: { name: true, surname: true, number: true } },
+            country: { select: { code: true } },
             company: { select: { name: true }, take: 1 },
             worker: { where: { state: 'in_office' }, select: { company: { select: { name: true } } }, take: 1 },
         };
         const toTarget = (a: any): Target => ({
             id: a.id,
             fcm_token: a.fcm_token,
+            phone: a.user?.number ? toWassoyaNumber(`${a.country?.code ?? ''}${a.user.number}`) : undefined,
             firstName: a.user?.surname,
             lastName: a.user?.name,
             company: a.worker?.[0]?.company.name ?? a.company?.[0]?.name ?? null,

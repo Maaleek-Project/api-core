@@ -51,6 +51,22 @@ export function invitationSms(input: { firstName: string; link: string; code: st
           + `Inscrivez-vous avec mon code ${input.code} pour la recevoir automatiquement. — ${input.firstName}`;
 }
 
+/** SMS de partage envoyés par Maaleek : au plus N par utilisateur sur 24 h… */
+export const SHARE_SMS_DAILY_LIMIT = 10;
+/** … et un seul par destinataire sur 24 h. */
+export const SHARE_SMS_RECIPIENT_COOLDOWN_HOURS = 24;
+
+/**
+ * SMS de partage envoyé par Maaleek (expéditeur « maaleek ») au nom de l'utilisateur :
+ * le nom de l'expéditeur figure en tête, le texte tient dans un seul SMS autant que possible.
+ */
+export function shareCardSms(input: { senderName: string; link: string; code: string; onMaaleek: boolean }): string {
+    const name = input.senderName.trim().replace(/\s+/g, ' ').slice(0, 40) || 'Un contact';
+    return input.onMaaleek
+        ? `${name} vous partage sa carte de visite Maaleek : ${input.link}`
+        : `${name} vous partage sa carte de visite Maaleek : ${input.link} Inscrivez-vous avec le code ${input.code} pour la recevoir.`;
+}
+
 /** Email : forme canonique (minuscules, sans espaces), ou null s'il est invalide. */
 export function normalizeEmail(raw?: string | null): string | null {
     const email = (raw ?? '').trim().toLowerCase();

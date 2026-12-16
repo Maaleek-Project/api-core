@@ -1,4 +1,5 @@
 import { emailInvitationKey, generateReferralCode, invitationEmail, invitationSms, maskRecipient, normalizeEmail, normalizePhone, normalizeReferralCode, referralLink } from './referral';
+import { shareCardSms } from './referral';
 
 describe('referral', () => {
     it('génère des codes lisibles de 6 caractères', () => {
@@ -41,5 +42,20 @@ describe('referral', () => {
         expect(mail.subject).toContain('Awa');
         expect(mail.body).toContain('https://maaleek.com/r/AB3K9Z');
         expect(mail.body).toContain('AB3K9Z');
+    });
+});
+
+describe('shareCardSms', () => {
+    it('met le nom de l\'expéditeur en tête et tient dans un SMS', () => {
+        const sms = shareCardSms({ senderName: 'Awa  Koné', link: 'https://maaleek.com/r/ABC234', code: 'ABC234', onMaaleek: false });
+        expect(sms.startsWith('Awa Koné vous partage')).toBe(true);
+        expect(sms).toContain('https://maaleek.com/r/ABC234');
+        expect(sms).toContain('ABC234 pour la recevoir');
+        expect(sms.length).toBeLessThanOrEqual(160);
+    });
+
+    it('sans code pour un destinataire déjà inscrit', () => {
+        const sms = shareCardSms({ senderName: 'Awa Koné', link: 'https://maaleek.com/r/ABC234', code: 'ABC234', onMaaleek: true });
+        expect(sms).toBe('Awa Koné vous partage sa carte de visite Maaleek : https://maaleek.com/r/ABC234');
     });
 });

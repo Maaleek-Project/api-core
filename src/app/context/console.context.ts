@@ -74,3 +74,31 @@ export class NotifyUserContext {
     @IsNotEmpty({ message: 'Message is required .' }) @IsString() @MaxLength(400)
     message : string;
 }
+
+/** POST /admin-console/sms/campaigns (et /sms/estimate) — campagne SMS Wassoya. */
+export class SmsCampaignContext {
+    @IsNotEmpty({ message: 'Campaign name is required .' }) @IsString() @MaxLength(120)
+    name : string;
+
+    @IsNotEmpty({ message: 'Message is required .' }) @IsString() @MaxLength(400)
+    content : string;
+
+    @IsIn(['all', 'managers', 'country', 'employees', 'targets', 'numbers'], { message: 'Unknown audience .' })
+    audience : 'all' | 'managers' | 'country' | 'employees' | 'targets' | 'numbers';
+
+    @IsOptional() @IsString()
+    country_id? : string;
+
+    @IsOptional() @IsArray() @ArrayMaxSize(500) @IsString({ each: true })
+    account_ids? : string[];
+
+    @IsOptional() @IsArray() @ArrayMaxSize(200) @IsString({ each: true })
+    company_ids? : string[];
+
+    @IsOptional() @IsIn(['all', 'managers'])
+    company_scope? : 'all' | 'managers';
+
+    /** audience « numbers » : numéros au format international (+225…). */
+    @IsOptional() @IsArray() @ArrayMaxSize(5000) @IsString({ each: true })
+    numbers? : string[];
+}

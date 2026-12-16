@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsOptional, MaxLength, ValidateIf } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsString, IsOptional, MaxLength, ValidateIf } from 'class-validator';
 
 export class ExchangeRequestContext {
     @IsNotEmpty({ message: 'Request sender id is required .' })
@@ -56,6 +56,11 @@ export class ReferralInviteContext {
     @IsOptional()
     @IsString()
     country_id? : string;
+
+    /** true : le SMS est envoyé par Maaleek (et non depuis le téléphone de l'utilisateur). */
+    @IsOptional()
+    @IsBoolean()
+    deliver? : boolean;
 }
 
 /** Lien de partage ouvert dans l'application. */

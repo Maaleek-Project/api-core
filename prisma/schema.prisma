@@ -525,6 +525,45 @@ model AdminBroadcast {
   @@map("admin_broadcasts")
 }
 
+/// Campagne SMS envoyée depuis la console (Wassoya POST /sms/campaigns).
+model SmsCampaign {
+  id          String  @id @default(uuid())
+  name        String
+  content     String
+  /// all | managers | employees | country | targets | numbers
+  audience    String
+  country_id  String?
+  recipients  Int     @default(0)
+  segments    Int     @default(1)
+  /// Montant débité en XOF (renvoyé par Wassoya)
+  cost        Float?
+  /// SUBMITTED | FAILED
+  status      String
+  provider_id String?
+  error       String?
+  sent_by     String?
+
+  created_at DateTime @default(now())
+
+  @@index([created_at])
+  @@map("sms_campaigns")
+}
+
+/// SMS de partage de carte envoyé par Maaleek au nom d'un utilisateur (limites anti-abus).
+model CardShareSms {
+  id         String  @id @default(uuid())
+  account_id String
+  /// Numéro international du destinataire (chiffres seuls)
+  phone      String
+  delivered  Boolean @default(false)
+
+  created_at DateTime @default(now())
+
+  @@index([account_id, created_at])
+  @@index([phone, created_at])
+  @@map("card_share_sms")
+}
+
 /// Parrainage : invitation envoyée par SMS, puis inscription du filleul.
 model Referral {
   id          String  @id @default(uuid())

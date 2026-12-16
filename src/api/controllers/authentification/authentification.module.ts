@@ -1,3 +1,4 @@
+import { SmsService } from "src/core/services/sms.service";
 import { ReferralFeature } from "src/app/features/shared/referral.feature";
 import { GamificationFeature } from "src/app/features/shared/gamification.feature";
 import { GamificationRepo } from "src/app/repo/gamification_repo";
@@ -29,7 +30,8 @@ import { FirebaseService } from "src/core/services/firebase.service";
         GamificationFeature,
         GamificationRepo,
         AuthentificationService,
-        FirebaseService
+        FirebaseService,
+        SmsService,
     ],
 })
 export class AuthentificationModule {}

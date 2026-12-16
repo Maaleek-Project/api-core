@@ -27,6 +27,7 @@ import { CompanySessionDtm } from "src/core/domain/dtms/company_session.dtm";
 import { PrismaService } from "src/prisma.service";
 import { PlatformSettingsService } from "src/core/services/platform_settings.service";
 import { ReferralFeature } from "./referral.feature";
+import { SmsService } from "src/core/services/sms.service";
 
 /** Type d'OTP dédié à la réinitialisation du mot de passe. */
 const RESET_PASSWORD = 'reset_password';
@@ -52,6 +53,7 @@ export class AuthentificationFeature {
         private readonly firebaseService: FirebaseService,
         private readonly platformSettings: PlatformSettingsService,
         private readonly referral: ReferralFeature,
+        private readonly sms: SmsService,
     ) {}
 
     private async sendSmsCode(phoneNumber: string, code: string, purpose: 'account' | 'reset' | 'admin' = 'account'): Promise<void> {
@@ -60,18 +62,7 @@ export class AuthentificationFeature {
             : purpose === 'admin'
             ? `Code de connexion à la console Maaleek : ${code}. Il expire dans 5 minutes. Ne le communiquez à personne.`
             : `Entrez le code ${code} afin de valider votre compte. Attention, le code expirera dans 3 minutes.`;
-        await fetch("https://apis.letexto.com/v1/messages/send", {
-            method: 'POST',
-            headers: {
-                "Authorization": `Bearer ${process.env.SMS_API_KEY}`,
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                "from": "Maaleek",
-                "to": phoneNumber,
-                "content": content,
-            })
-        });
+        await this.sms.send(phoneNumber, content);
     }
 
     /** Retrouve un compte par numéro (même logique que la connexion). */

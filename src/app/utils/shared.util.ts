@@ -1,13 +1,20 @@
+import { randomInt } from "crypto";
+
 export class SharedUtil {
 
+    /**
+     * Code de vérification aléatoire (générateur cryptographique).
+     * `OTP_FIXED_CODE` (ex. « 1234 ») force un code fixe pour les tests ou la
+     * revue des stores — ne jamais le définir en production.
+     */
     static generateOtp(length: number): string {
+        const fixed = process.env.OTP_FIXED_CODE?.trim();
+        if (fixed && /^\d+$/.test(fixed)) return fixed.padStart(length, '0').slice(-length);
         let otp = '';
-        const characters = '0123456789';
-        const charactersLength = characters.length;
         for (let i = 0; i < length; i++) {
-          otp += characters.charAt(Math.floor(Math.random() * charactersLength));
+            otp += randomInt(0, 10).toString();
         }
-        return "1234";
+        return otp;
     }
 
     static isTimeUp(last_date : Date, time : number) : boolean {

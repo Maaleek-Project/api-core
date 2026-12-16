@@ -8,8 +8,9 @@ import { ApiResponseUtil } from "src/app/utils/api-response.util";
 import { GamificationEventType } from "src/core/domain/gamification/gamification.catalog";
 import { AccountDtm } from "src/core/domain/dtms/account.dtm";
 import { AccountModel } from "src/core/domain/models/account.model";
-import { REFERRAL_BONUS_CARDS, generateReferralCode, invitationSms, normalizePhone, normalizeReferralCode, referralLink, emailInvitationKey, invitationEmail, maskRecipient, normalizeEmail } from "src/core/domain/referral/referral";
+import { REFERRAL_BONUS_CARDS, SHARE_SMS_DAILY_LIMIT, SHARE_SMS_RECIPIENT_COOLDOWN_HOURS, shareCardSms, generateReferralCode, invitationSms, normalizePhone, normalizeReferralCode, referralLink, emailInvitationKey, invitationEmail, maskRecipient, normalizeEmail } from "src/core/domain/referral/referral";
 import { FirebaseService } from "src/core/services/firebase.service";
+import { SmsService, toWassoyaNumber } from "src/core/services/sms.service";
 import { PrismaService } from "src/prisma.service";
 import { GamificationFeature } from "./gamification.feature";
 
@@ -31,6 +32,7 @@ export class ReferralFeature {
         private readonly notificationRepo: NotificationRepo,
         private readonly firebaseService: FirebaseService,
         private readonly gamification: GamificationFeature,
+        private readonly sms: SmsService,
     ) {}
 
     private static displayName(a: { user: { civility?: string | null; name: string; surname: string } }): string {
@@ -96,7 +98,7 @@ export class ReferralFeature {
      * Prépare l'envoi de la carte par SMS (le SMS part du téléphone de l'utilisateur).
      * Numéro inconnu de Maaleek : l'invitation est enregistrée pour récompenser le parrain à l'inscription.
      */
-    async invite(accountDtm: AccountDtm, input: { number?: string; email?: string; country_id?: string }) {
+    async invite(accountDtm: AccountDtm, input: { number?: string; email?: string; country_id?: string; deliver?: boolean }) {
         try {
             const me = await this.accountRepo.findById(accountDtm.id);
             if (me == null) return ApiResponseUtil.error('Session inactive', 'Merci de vous reconnecter .', 'unauthorized');
@@ -115,6 +117,23 @@ export class ReferralFeature {
             }
 
             const onMaaleek = (await this.prisma.user.count({ where: { number: phone } })) > 0;
+
+            // Envoi par Maaleek : limites vérifiées avant d'enregistrer quoi que ce soit.
+            const intl = toWassoyaNumber(`${country?.code ?? me.country.code}${phone}`);
+            if (input.deliver) {
+                const since = new Date(Date.now() - SHARE_SMS_RECIPIENT_COOLDOWN_HOURS * 3600_000);
+                const [sentToday, sameRecipient] = await Promise.all([
+                    this.prisma.cardShareSms.count({ where: { account_id: me.id, delivered: true, created_at: { gte: since } } }),
+                    this.prisma.cardShareSms.count({ where: { account_id: me.id, phone: intl, delivered: true, created_at: { gte: since } } }),
+                ]);
+                if (sameRecipient > 0) {
+                    return ApiResponseUtil.error('Déjà envoyée', 'Vous avez déjà envoyé votre carte à ce numéro aujourd\'hui .', 'conflict');
+                }
+                if (sentToday >= SHARE_SMS_DAILY_LIMIT) {
+                    return ApiResponseUtil.error('Limite atteinte', `Vous pouvez envoyer ${SHARE_SMS_DAILY_LIMIT} cartes par SMS par jour. Réessayez demain ou partagez votre lien .`, 'conflict');
+                }
+            }
+
             if (!onMaaleek) {
                 await this.prisma.referral.upsert({
                     where: { referrer_id_phone: { referrer_id: me.id, phone } },
@@ -125,6 +144,18 @@ export class ReferralFeature {
 
             const code = await this.ensureCode(me.id);
             const link = referralLink(WEBSITE_URL, code);
+
+            if (input.deliver) {
+                const text = shareCardSms({ senderName: `${me.user.surname} ${me.user.name}`, link, code, onMaaleek });
+                const delivered = await this.sms.send(intl, text);
+                await this.prisma.cardShareSms.create({ data: { account_id: me.id, phone: intl, delivered } });
+                if (!delivered) {
+                    return ApiResponseUtil.error('SMS non envoyé', 'Le SMS n\'a pas pu être envoyé, réessayez dans un instant .', 'internal_error');
+                }
+                return ApiResponseUtil.ok({ on_maaleek: onMaaleek, code, link, phone, delivered: true }, 'Carte envoyée',
+                    onMaaleek ? 'Votre carte a été envoyée par SMS. Cette personne est déjà sur Maaleek .' : 'Votre carte a été envoyée par SMS .');
+            }
+
             return ApiResponseUtil.ok({
                 on_maaleek: onMaaleek,
                 code,
