@@ -67,8 +67,9 @@ export class SignUpContext {
     @IsNotEmpty({ message: 'Surname is required .' })
     surname : string;
 
-    @IsNotEmpty({ message: 'Fcm token is required .' })
-    fcm_token : string;
+    /** Jeton FCM du téléphone (absent si les notifications sont indisponibles). */
+    @IsOptional() @IsString()
+    fcm_token? : string;
 
     /** Code de parrainage (facultatif) : saisi, ou repris du lien de partage. */
     @IsOptional()
@@ -87,8 +88,8 @@ export class SignInContext {
     @IsNotEmpty({ message: 'Please select a country .' })
     country_id : string;
 
-    @Optional()
-    fcm_token : string;
+    @IsOptional() @IsString()
+    fcm_token? : string;
 }
 
 
@@ -107,4 +108,10 @@ export class VerifyWebTwoFactorContext {
 
     @IsNotEmpty({ message: 'Code is required .' })
     code : string;
+}
+
+/** POST /auth/business/forgot-password et /auth/console/forgot-password. */
+export class WebForgotPasswordContext {
+    @IsNotEmpty({ message: 'Email is required .' }) @IsString() @MaxLength(120)
+    email : string;
 }

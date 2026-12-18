@@ -1,3 +1,4 @@
+import { generateTempPassword } from "src/core/domain/auth/temp_password";
 import { Injectable } from "@nestjs/common";
 import { CreateWorkerContext, SearchWorkerContext } from "src/app/context/worker.context";
 import { AccountRepo } from "src/app/repo/account_repo";
@@ -69,7 +70,7 @@ export class WorkerFeature {
                     return ApiResponseUtil.error('', 'Number or email already used .', 'conflict');
                 }
 
-                const password = await this.authentificationService.hashPassword(process.env.DEFAULT_ACCOUNT_PASSWORD ?? "Maaleek@2024!");
+                const password = await this.authentificationService.hashPassword(generateTempPassword());
                 const entity: EntityModel = await this.resourceRepo.findEntityByCode("Customer") as EntityModel;
 
                 const newUser: UserModel = { id: uuidv4(), civility: context.civility, name: context.name, surname: context.surname, number: context.number, email: context.email };

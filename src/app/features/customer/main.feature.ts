@@ -1,3 +1,5 @@
+import { isRealFcmToken } from "src/core/domain/network/company_move";
+import { releaseFcmToken } from "src/core/services/fcm_token";
 import { Injectable } from "@nestjs/common";
 import { GamificationFeature } from "src/app/features/shared/gamification.feature";
 import { GamificationEventType } from "src/core/domain/gamification/gamification.catalog";
@@ -150,8 +152,14 @@ export class MainFeature {
                 return ApiResponseUtil.error('Session inactive', 'Désolé, votre session a expiré, merci de bien vouloir vous reconnecter et réessayer .', 'unauthorized');
             }
 
-            account.fcm_token = context.refresh_token;
-            await this.accountRepo.save(account);
+            if (!isRealFcmToken(context.refresh_token)) {
+                return ApiResponseUtil.error('Jeton invalide', 'Jeton de notification invalide .', 'bad_request');
+            }
+            if (account.fcm_token !== context.refresh_token) {
+                await releaseFcmToken(this.prisma, context.refresh_token, account.id);
+                account.fcm_token = context.refresh_token;
+                await this.accountRepo.save(account);
+            }
 
             return ApiResponseUtil.ok("", 'Token refreshed', 'Votre token a bien été actualisé .');
 

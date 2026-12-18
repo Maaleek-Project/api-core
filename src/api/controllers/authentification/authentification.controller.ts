@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Post, Req, Res } from "@nestjs/common";
-import { ForgotPasswordContext, InitiatedContext, ResetPasswordContext, SignInContext, SignInWebContext, VerifyWebTwoFactorContext, SignUpContext, ValidateCodeContext } from "src/app/context/authentification.context";
+import { ForgotPasswordContext, InitiatedContext, ResetPasswordContext, SignInContext, SignInWebContext, VerifyWebTwoFactorContext, SignUpContext, ValidateCodeContext, WebForgotPasswordContext } from "src/app/context/authentification.context";
 import { Response } from "express";
 import { AccountDtm } from "src/core/domain/dtms/account.dtm";
 import { AuthentificationFeature } from "src/app/features/shared/authentification.feature";
@@ -150,4 +150,23 @@ export class AuthentificationController {
         return res.status(status).json(signOut);
     }
 
+
+    /** Espace business : nouveau mot de passe envoyé par SMS au gérant. */
+    @Post('business/forgot-password')
+    async businessForgotPassword(@Body() context: WebForgotPasswordContext, @Res() res: Response) {
+        const result = await this.feature.businessForgotPassword(context.email);
+        return res.status(AuthentificationController.status(result.code)).json(result);
+    }
+
+    /** Console : nouveau mot de passe envoyé par SMS à l'administrateur. */
+    @Post('console/forgot-password')
+    async consoleForgotPassword(@Body() context: WebForgotPasswordContext, @Res() res: Response) {
+        const result = await this.feature.consoleForgotPassword(context.email);
+        return res.status(AuthentificationController.status(result.code)).json(result);
+    }
+
+    private static status(code: string): number {
+        const map: Record<string, number> = { success: 200, bad_request: 400, unauthorized: 401, not_found: 404, conflict: 409 };
+        return map[code] ?? 500;
+    }
 }

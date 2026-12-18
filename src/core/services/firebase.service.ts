@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit, Optional } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { PrismaService } from 'src/prisma.service';
 import { translate } from 'src/core/i18n/translate';
 import * as admin from 'firebase-admin';
@@ -7,6 +7,7 @@ import { google } from 'googleapis';
 @Injectable()
 export class FirebaseService implements OnModuleInit {
 
+  private readonly logger = new Logger(FirebaseService.name);
   private database: admin.firestore.Firestore;
   private readonly MESSAGING_SCOPE: string = process.env.MESSAGING_SCOPE as string;
 
@@ -64,8 +65,12 @@ export class FirebaseService implements OnModuleInit {
      * Le tap ouvre l'application sur l'écran indiqué par `route`.
      */
     async toPush(deviceToken: string, title: string, body: string, route = 'notifications'): Promise<any> {
-        if (!deviceToken) return null;
-        const accessToken = await this.getAccessToken();
+        // Pas de jeton réel (compte créé depuis la console, jamais connecté sur un téléphone).
+        if (!deviceToken || /@fcm(\.com)?$/.test(deviceToken)) return null;
+        const accessToken = await this.getAccessToken().catch(e => {
+            this.logger.warn(`Push non envoyé : authentification Google impossible (${(e as Error)?.message ?? e}).`);
+            return null;
+        });
         if (accessToken) {
             const lang = await this.languageOf(deviceToken);
             const t = translate(title, lang);
@@ -90,8 +95,21 @@ export class FirebaseService implements OnModuleInit {
                 },
                 body: JSON.stringify(payload)
             });
-            return response.json();
+            const json = await response.json().catch(() => null);
+            if (!response.ok) {
+                const code = json?.error?.details?.find((d: any) => d?.errorCode)?.errorCode ?? json?.error?.status;
+                this.logger.warn(`Push refusé (HTTP ${response.status} ${code ?? ''}) : ${json?.error?.message ?? ''}`);
+                // Application désinstallée ou jeton périmé : on le détache pour ne plus le viser.
+                if (code === 'UNREGISTERED' || (response.status === 400 && /registration token/i.test(json?.error?.message ?? ''))) {
+                    const holder = await this.prisma?.account.findUnique({ where: { fcm_token: deviceToken }, select: { id: true } }).catch(() => null);
+                    if (holder) await this.prisma?.account.update({ where: { id: holder.id }, data: { fcm_token: `${holder.id}@fcm` } }).catch(() => undefined);
+                }
+                return null;
+            }
+            return json;
         }
+        this.logger.warn('Push non envoyé : jeton d\'accès Google indisponible (FIREBASE_* / MESSAGING_SCOPE).');
+        return null;
     }
 
     async toSave(collection : string, data : any) : Promise<any> {

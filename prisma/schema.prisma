@@ -55,6 +55,11 @@ model Account {
   locked          Boolean @default(false)
   register_in_app Boolean @default(false)
   fcm_token       String  @unique
+  /// Mot de passe provisoire (« mot de passe oublié ») : haché, valable jusqu'à reset_expires_at ;
+  /// l'ancien mot de passe reste valable tant que le provisoire n'a pas servi.
+  reset_password     String?
+  reset_expires_at   DateTime?
+  reset_requested_at DateTime?
   /// Code de parrainage (6 caractères), créé à la première utilisation.
   referral_code   String? @unique
   /// Langue de l'application (fr | en) : notifications push traduites.
@@ -267,6 +272,11 @@ model Company {
   number                 String  @unique
   email                  String  @unique
   password               String
+  /// Mot de passe provisoire (« mot de passe oublié ») : haché, valable jusqu'à reset_expires_at ;
+  /// l'ancien mot de passe reste valable tant que le provisoire n'a pas servi.
+  reset_password     String?
+  reset_expires_at   DateTime?
+  reset_requested_at DateTime?
   name                   String
   address                String
   slogan                 String  @default("Avec vous et partout ailleurs 💡 .")

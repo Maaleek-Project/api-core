@@ -428,7 +428,8 @@ export class ConsoleFeature {
                     return this.firebaseService.toPush(a.fcm_token, text.title, text.message);
                 }),
             );
-            delivered += results.filter(r => r.status === 'fulfilled').length;
+            // toPush renvoie null quand FCM refuse le message (jeton périmé…).
+            delivered += results.filter(r => r.status === 'fulfilled' && r.value != null).length;
         }
         return delivered;
     }

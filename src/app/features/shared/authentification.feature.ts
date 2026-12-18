@@ -28,6 +28,9 @@ import { PrismaService } from "src/prisma.service";
 import { PlatformSettingsService } from "src/core/services/platform_settings.service";
 import { ReferralFeature } from "./referral.feature";
 import { SmsService } from "src/core/services/sms.service";
+import { detachedFcmToken, releaseFcmToken } from "src/core/services/fcm_token";
+import { RESET_PASSWORD_COOLDOWN_MS, RESET_PASSWORD_TTL_MS, businessResetSms, consoleResetSms, generateTempPassword, maskPhone } from "src/core/domain/auth/temp_password";
+import { isRealFcmToken } from "src/core/domain/network/company_move";
 
 /** Type d'OTP dédié à la réinitialisation du mot de passe. */
 const RESET_PASSWORD = 'reset_password';
@@ -293,7 +296,10 @@ export class AuthentificationFeature {
 
             const user: UserModel = { id: uuidv4(), civility: context.civility, name: context.name.trim(), surname: context.surname.trim(), number: context.login.trim() };
             const password = await this.authentificationService.hashPassword(context.password.trim());
-            const account: AccountModel = { id: uuidv4(), login: context.login, password, user, country: country!, entity, status: 'connected', fcm_token: context.fcm_token , register_in_app : true };
+            const accountId = uuidv4();
+            const fcmToken = isRealFcmToken(context.fcm_token) ? context.fcm_token : detachedFcmToken(accountId);
+            await releaseFcmToken(this.prisma, fcmToken, accountId);
+            const account: AccountModel = { id: accountId, login: context.login, password, user, country: country!, entity, status: 'connected', fcm_token: fcmToken , register_in_app : true };
 
             const documentId = await this.firebaseService.toSave('business_card_trackings', {
                 account: account.id,
@@ -335,7 +341,7 @@ export class AuthentificationFeature {
             await this.referral.onSignUp(saved.id, context.referral_code);
 
             setTimeout(async () => {
-                if (account.fcm_token) {
+                if (isRealFcmToken(account.fcm_token)) {
                     await this.firebaseService.toPush(
                         account.fcm_token,
                         "C'est parti 🚀",
@@ -379,6 +385,13 @@ export class AuthentificationFeature {
             return ApiResponseUtil.error('Accès réfusé', 'Le mot de passe fourni est incorrect, merci de réessayer avec le bon mot de passe .', 'conflict');
         }
 
+        // Jeton FCM du téléphone utilisé : sans lui, aucune notification push n'arrive
+        // (comptes créés depuis la console, changement de téléphone, réinstallation…).
+        if (isRealFcmToken(context.fcm_token)) {
+            await releaseFcmToken(this.prisma, context.fcm_token, account.id);
+            account.fcm_token = context.fcm_token;
+        }
+
         if(!account.register_in_app){
             const documentId = await this.firebaseService.toSave('business_card_trackings', {
                 account: account.id,
@@ -390,7 +403,7 @@ export class AuthentificationFeature {
             account.document_id = documentId;
 
             setTimeout(async () => {
-                if (account.fcm_token) {
+                if (isRealFcmToken(account.fcm_token)) {
                     await this.firebaseService.toPush(
                         account.fcm_token,
                         "C'est parti 🚀",
@@ -438,7 +451,17 @@ export class AuthentificationFeature {
             return ApiResponseUtil.error('Compte bloqué', 'Votre compte est bloqué, merci de bien vouloir contacter notre service pour une vérification de votre identité .', 'conflict');
         }
 
-        const isValid = await this.authentificationService.comparePassword(context.password, account.password);
+        let isValid = await this.authentificationService.comparePassword(context.password, account.password);
+
+        // Mot de passe provisoire reçu par SMS (« mot de passe oublié ») : il remplace l'ancien.
+        if (!isValid) {
+            const pending = await this.prisma.account.findUnique({ where: { id: account.id }, select: { reset_password: true, reset_expires_at: true } });
+            if (await this.matchesPending(context.password, pending)) {
+                await this.prisma.account.update({ where: { id: account.id }, data: { password: pending!.reset_password!, reset_password: null, reset_expires_at: null } });
+                account.password = pending!.reset_password!;
+                isValid = true;
+            }
+        }
 
         if (!isValid) {
             return ApiResponseUtil.error('Accès réfusé', 'Le mot de passe fourni est incorrect, merci de réessayer avec le bon mot de passe .', 'conflict');
@@ -542,7 +565,16 @@ export class AuthentificationFeature {
             return ApiResponseUtil.error('Compte bloqué', 'Votre compte est bloqué, merci de bien vouloir contacter notre service pour une vérification de votre identité .', 'conflict');
         }
 
-        const isValid = await this.authentificationService.comparePassword(context.password, company.password);
+        let isValid = await this.authentificationService.comparePassword(context.password, company.password);
+
+        // Mot de passe provisoire reçu par SMS par le gérant : il remplace l'ancien.
+        if (!isValid) {
+            const pending = await this.prisma.company.findUnique({ where: { id: company.id }, select: { reset_password: true, reset_expires_at: true } });
+            if (await this.matchesPending(context.password, pending)) {
+                await this.prisma.company.update({ where: { id: company.id }, data: { password: pending!.reset_password!, reset_password: null, reset_expires_at: null } });
+                isValid = true;
+            }
+        }
 
         if (!isValid) {
             return ApiResponseUtil.error('Accès réfusé', 'Le mot de passe fourni est incorrect, merci de réessayer avec le bon mot de passe .', 'conflict');
@@ -560,5 +592,78 @@ export class AuthentificationFeature {
         await this.tokenRepo.save(tokenModel);
 
         return ApiResponseUtil.ok({ ...CompanySessionDtm.fromCompanySessionDtm(company), token, expired_at: tokenModel.expired_at }, 'Session active', 'Bien 🎉, bon retour parmis nous, votre espace n\'attendais que vous.');
+    }
+
+    // ── Mot de passe oublié : espaces business et console ───────────
+
+    /** Le mot de passe saisi correspond-il au mot de passe provisoire encore valable ? */
+    private async matchesPending(plain: string, pending?: { reset_password: string | null; reset_expires_at: Date | null } | null): Promise<boolean> {
+        if (!pending?.reset_password || !pending.reset_expires_at || pending.reset_expires_at.getTime() < Date.now()) return false;
+        return this.authentificationService.comparePassword(plain, pending.reset_password);
+    }
+
+    private static readonly RESET_SENT = 'Si un compte correspond, un nouveau mot de passe vient d\'être envoyé par SMS au numéro enregistré .';
+
+    /** Espace business : nouveau mot de passe envoyé par SMS au gérant de l'entreprise. */
+    async businessForgotPassword(email: string): Promise<ApiResponse<any>> {
+        try {
+            const company = await this.companyRepo.findByEmail((email ?? '').trim());
+            if (company == null || company.locked) {
+                return ApiResponseUtil.ok({ sent: true }, 'Demande envoyée', AuthentificationFeature.RESET_SENT);
+            }
+            const state = await this.prisma.company.findUnique({ where: { id: company.id }, select: { reset_requested_at: true } });
+            if (state?.reset_requested_at && Date.now() - state.reset_requested_at.getTime() < RESET_PASSWORD_COOLDOWN_MS) {
+                return ApiResponseUtil.error('Patientez un instant', 'Un mot de passe vient déjà d\'être envoyé. Patientez 2 minutes avant une nouvelle demande .', 'conflict');
+            }
+            const manager = company.account;
+            const plain = generateTempPassword();
+            await this.prisma.company.update({
+                where: { id: company.id },
+                data: {
+                    reset_password: await this.authentificationService.hashPassword(plain),
+                    reset_expires_at: new Date(Date.now() + RESET_PASSWORD_TTL_MS),
+                    reset_requested_at: new Date(),
+                },
+            });
+            const sent = await this.sms.send(`${manager.country.code}${manager.user.number}`, businessResetSms({ company: company.name, email: company.email, password: plain }));
+            if (!sent) {
+                return ApiResponseUtil.error('SMS non envoyé', 'Le SMS n\'a pas pu être envoyé, réessayez dans quelques minutes .', 'internal_error');
+            }
+            return ApiResponseUtil.ok({ sent: true, masked_number: maskPhone(manager.country.code, manager.user.number) }, 'Mot de passe envoyé',
+                `Un nouveau mot de passe a été envoyé par SMS au gérant (${maskPhone(manager.country.code, manager.user.number)}) .`);
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
+    }
+
+    /** Console : nouveau mot de passe envoyé par SMS à l'administrateur. */
+    async consoleForgotPassword(email: string): Promise<ApiResponse<any>> {
+        try {
+            const account = await this.accountRepo.fetchByIdentifiant((email ?? '').trim());
+            if (account == null || account.locked || account.entity.code !== 'Manager') {
+                return ApiResponseUtil.ok({ sent: true }, 'Demande envoyée', AuthentificationFeature.RESET_SENT);
+            }
+            const state = await this.prisma.account.findUnique({ where: { id: account.id }, select: { reset_requested_at: true } });
+            if (state?.reset_requested_at && Date.now() - state.reset_requested_at.getTime() < RESET_PASSWORD_COOLDOWN_MS) {
+                return ApiResponseUtil.error('Patientez un instant', 'Un mot de passe vient déjà d\'être envoyé. Patientez 2 minutes avant une nouvelle demande .', 'conflict');
+            }
+            const plain = generateTempPassword();
+            await this.prisma.account.update({
+                where: { id: account.id },
+                data: {
+                    reset_password: await this.authentificationService.hashPassword(plain),
+                    reset_expires_at: new Date(Date.now() + RESET_PASSWORD_TTL_MS),
+                    reset_requested_at: new Date(),
+                },
+            });
+            const sent = await this.sms.send(`${account.country.code}${account.user.number}`, consoleResetSms({ password: plain }));
+            if (!sent) {
+                return ApiResponseUtil.error('SMS non envoyé', 'Le SMS n\'a pas pu être envoyé, réessayez dans quelques minutes .', 'internal_error');
+            }
+            return ApiResponseUtil.ok({ sent: true, masked_number: maskPhone(account.country.code, account.user.number) }, 'Mot de passe envoyé',
+                `Un nouveau mot de passe a été envoyé par SMS (${maskPhone(account.country.code, account.user.number)}) .`);
+        } catch (e) {
+            return ApiResponseUtil.error('Erreur interne', 'Une erreur inattendue est survenue, merci de bien vouloir réessayer .', 'internal_error');
+        }
     }
 }

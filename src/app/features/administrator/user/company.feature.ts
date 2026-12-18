@@ -1,3 +1,4 @@
+import { appointedManagerSms, generateTempPassword } from "src/core/domain/auth/temp_password";
 import { Injectable } from "@nestjs/common";
 import { CompanyRepo } from "src/app/repo/company_repo";
 import { ApiResponse, ApiResponseUtil } from "src/app/utils/api-response.util";
@@ -120,7 +121,8 @@ export class CompanyFeature {
             }
 
             const number = context.manager_number.replace(/\s+/g, '');
-            const plainPassword = process.env.DEFAULT_ACCOUNT_PASSWORD ?? "Maaleek@2024!";
+            // Mot de passe propre à chaque entreprise, communiqué au gérant par SMS uniquement.
+            const plainPassword = generateTempPassword();
             const password = await this.authentificationService.hashPassword(plainPassword);
 
             // 1. Gérant déjà inscrit : il est simplement rattaché à l'entreprise.
@@ -168,7 +170,7 @@ export class CompanyFeature {
             // Fire-and-forget : ne bloque pas la réponse
             this.broadcastNewCompany(saved_company).catch(() => {});
 
-            let sms_sent: boolean | null = null;
+            let sms_sent: boolean;
             if (newUser != null) {
                 sms_sent = await this.smsService.send(`${country.code}${number}`, newManagerSms({
                     firstName: newUser.name,
@@ -178,6 +180,14 @@ export class CompanyFeature {
                     password: plainPassword,
                 }));
             } else {
+                // Gérant déjà inscrit : son compte garde son mot de passe ; celui de l'espace
+                // entreprise lui est envoyé par SMS.
+                sms_sent = await this.smsService.send(`${manager.country.code}${manager.user.number}`, appointedManagerSms({
+                    firstName: manager.user.name,
+                    company: saved_company.name,
+                    email: saved_company.email,
+                    password: plainPassword,
+                }));
                 this.notifyAppointedManager(manager, saved_company).catch(() => {});
             }
 

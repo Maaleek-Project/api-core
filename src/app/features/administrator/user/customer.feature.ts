@@ -1,3 +1,4 @@
+import { generateTempPassword } from "src/core/domain/auth/temp_password";
 import { AccountDtm } from "src/core/domain/dtms/account.dtm";
 import { UserRepo } from "src/app/repo/user_repo";
 import { ApiResponse, ApiResponseUtil } from "src/app/utils/api-response.util";
@@ -63,7 +64,7 @@ export class CustomerFeature {
                 return ApiResponseUtil.error('', 'This number is already used .', 'conflict');
             }
 
-            const password = await this.authentificationService.hashPassword(process.env.DEFAULT_ACCOUNT_PASSWORD ?? "Maaleek@2024!");
+            const password = await this.authentificationService.hashPassword(generateTempPassword());
             const entity: EntityModel = await this.resourceRepo.findEntityByCode("Customer") as EntityModel;
 
             const newUser: UserModel = { id: uuidv4(), civility: context.civility, name: context.name, surname: context.surname, number: context.number, email: context.email };
