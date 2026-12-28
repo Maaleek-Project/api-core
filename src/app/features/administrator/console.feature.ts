@@ -9,7 +9,7 @@ import { personalize, Recipient } from "src/core/domain/notifications/personaliz
 import { AccountModel } from "src/core/domain/models/account.model";
 import { FirebaseService } from "src/core/services/firebase.service";
 import { PlatformSettingsPatch, PlatformSettingsService } from "src/core/services/platform_settings.service";
-import { SmsService, smsSegments, toWassoyaNumber } from "src/core/services/sms.service";
+import { SmsService, brandSms, smsSegments, toWassoyaNumber } from "src/core/services/sms.service";
 import { PrismaService } from "src/prisma.service";
 
 export type BroadcastAudience = 'all' | 'managers' | 'country' | 'employees' | 'targets';
@@ -256,7 +256,7 @@ export class ConsoleFeature {
             const invalid = this.smsAudienceError(input);
             if (invalid) return invalid;
             const [{ numbers, invalid: skipped }, balance] = await Promise.all([this.smsRecipients(input), this.smsService.balance()]);
-            const segments = smsSegments(input.content ?? '');
+            const segments = smsSegments(brandSms(input.content ?? ''));
             return ApiResponseUtil.ok({
                 recipients: numbers.length, skipped, segments,
                 total_segments: numbers.length * segments,
@@ -302,8 +302,8 @@ export class ConsoleFeature {
 
             const record = await this.prisma.smsCampaign.create({
                 data: {
-                    name, content, audience: input.audience, country_id: input.country_id ?? null,
-                    recipients: sent, segments: smsSegments(content), cost: sent ? cost : null,
+                    name, content: brandSms(content), audience: input.audience, country_id: input.country_id ?? null,
+                    recipients: sent, segments: smsSegments(brandSms(content)), cost: sent ? cost : null,
                     status: sent > 0 ? 'SUBMITTED' : 'FAILED', provider_id: ids.join(',') || null,
                     error: error ?? null, sent_by: sentBy,
                 },

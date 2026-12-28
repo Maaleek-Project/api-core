@@ -1,4 +1,4 @@
-import { SmsService, smsSegments, toWassoyaNumber } from './sms.service';
+import { SmsService, brandSms, smsSegments, toWassoyaNumber } from './sms.service';
 
 describe('SmsService (Wassoya)', () => {
     const env = { ...process.env };
@@ -27,7 +27,7 @@ describe('SmsService (Wassoya)', () => {
         expect(url).toBe('https://api.wassoya.com/sms/messages');
         expect(init.method).toBe('POST');
         expect(init.headers.Authorization).toBe('Bearer wk_test');
-        expect(JSON.parse(init.body)).toEqual({ from: 'maaleek', to: '2250700000000', content: 'Votre code est 4821' });
+        expect(JSON.parse(init.body)).toEqual({ from: 'maaleek', to: '2250700000000', content: 'maaleek : Votre code est 4821' });
     });
 
     it('retourne false sur une erreur Wassoya sans lever', async () => {
@@ -41,6 +41,30 @@ describe('SmsService (Wassoya)', () => {
         delete process.env.SMS_API_KEY;
         await expect(new SmsService().send('2250700000000', 'x')).resolves.toBe(false);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('brandSms', () => {
+    it('préfixe le nom de l\'application quand il est absent', () => {
+        expect(brandSms('Entrez le code 4821')).toBe('maaleek : Entrez le code 4821');
+    });
+    it('met en minuscules les mentions existantes sans doubler le nom', () => {
+        expect(brandSms('Console Maaleek : code 12. Voir MAALEEK.com')).toBe('Console maaleek : code 12. Voir maaleek.com');
+        expect(brandSms('Partagé via maaleek')).toBe('Partagé via maaleek');
+    });
+    it('garde le nom même quand le texte est coupé à 400 caractères', () => {
+        const long = `${'a'.repeat(420)} Maaleek`;
+        const sent = brandSms(long);
+        expect(sent.length).toBe(400);
+        expect(sent.startsWith('maaleek : ')).toBe(true);
+    });
+    it('chaque SMS envoyé contient « maaleek »', async () => {
+        const fetchMock = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ success: true, data: {} }) });
+        (global as any).fetch = fetchMock;
+        process.env.SMS_API_KEY = 'wk_test';
+        await new SmsService().send('2250700000000', 'Bonjour');
+        await new SmsService().campaign('Promo', ['2250700000000'], 'Promo -20 %');
+        for (const [, init] of fetchMock.mock.calls) expect(JSON.parse(init.body).content).toContain('maaleek');
     });
 });
 
@@ -64,7 +88,7 @@ describe('SmsService.campaign / balance', () => {
         expect(r).toMatchObject({ ok: true, campaignId: 'cmp_1', totalRecipients: 2, totalCost: 30 });
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://api.wassoya.com/sms/campaigns');
-        expect(JSON.parse(init.body)).toEqual({ from: 'maaleek', to: ['2250700000000', '2250700000001'], content: 'Hello', campaignName: 'Promo' });
+        expect(JSON.parse(init.body)).toEqual({ from: 'maaleek', to: ['2250700000000', '2250700000001'], content: 'maaleek : Hello', campaignName: 'Promo' });
     });
 
     it('signale le solde insuffisant (402)', async () => {

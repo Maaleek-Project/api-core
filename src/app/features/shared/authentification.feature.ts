@@ -64,7 +64,7 @@ export class AuthentificationFeature {
             ? `Votre code de réinitialisation Maaleek est ${code}. Il expire dans 3 minutes. Ne le communiquez à personne.`
             : purpose === 'admin'
             ? `Code de connexion à la console Maaleek : ${code}. Il expire dans 5 minutes. Ne le communiquez à personne.`
-            : `Entrez le code ${code} afin de valider votre compte. Attention, le code expirera dans 3 minutes.`;
+            : `Votre code de validation maaleek est ${code}. Il expire dans 3 minutes. Ne le communiquez à personne.`;
         await this.sms.send(phoneNumber, content);
     }
 

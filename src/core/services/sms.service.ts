@@ -28,6 +28,25 @@ export interface SmsCampaignResult {
     error?: string;
 }
 
+/** Nom de l'application, exigé dans chaque SMS par l'opérateur pour l'expéditeur « maaleek ». */
+export const SMS_BRAND = 'maaleek';
+const BRAND_PATTERN = new RegExp(SMS_BRAND, 'gi');
+
+function clip(content: string): string {
+    return content.length > MAX_CONTENT ? `${content.slice(0, MAX_CONTENT - 1)}…` : content;
+}
+
+/**
+ * Texte réellement envoyé : il contient toujours « maaleek » (en minuscules), sinon
+ * l'opérateur bloque l'expéditeur. Les mentions existantes sont mises en minuscules ;
+ * à défaut, le texte est préfixé par « maaleek : ». Coupé à 400 caractères sans perdre le nom.
+ */
+export function brandSms(content: string): string {
+    const text = (content ?? '').trim().replace(BRAND_PATTERN, SMS_BRAND);
+    const clipped = clip(text);
+    return clipped.includes(SMS_BRAND) ? clipped : clip(`${SMS_BRAND} : ${text}`);
+}
+
 /** Nombre de segments facturés pour un SMS (GSM-7 : 160 / 153 ; Unicode : 70 / 67). */
 export function smsSegments(content: string): number {
     const text = content ?? '';
@@ -61,10 +80,6 @@ export class SmsService {
         return process.env.SMS_SENDER || 'maaleek';
     }
 
-    private static clip(content: string): string {
-        return content.length > MAX_CONTENT ? `${content.slice(0, MAX_CONTENT - 1)}…` : content;
-    }
-
     private async call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<{ status: number; body: any }> {
         const apiKey = process.env.SMS_API_KEY;
         if (!apiKey) throw new Error('SMS_API_KEY manquante');
@@ -86,7 +101,7 @@ export class SmsService {
             return false;
         }
         try {
-            const res = await this.call('POST', '/sms/messages', { from: this.sender, to: number, content: SmsService.clip(content) });
+            const res = await this.call('POST', '/sms/messages', { from: this.sender, to: number, content: brandSms(content) });
             if (res.status >= 400 || res.body?.success === false) {
                 this.logger.warn(`SMS non envoyé à ${number} (HTTP ${res.status}) : ${res.body?.error ?? 'réponse inattendue'}`);
                 return false;
@@ -120,7 +135,7 @@ export class SmsService {
         if (to.length === 0) return { ok: false, error: 'Aucun numéro valide' };
         try {
             const res = await this.call('POST', '/sms/campaigns', {
-                from: this.sender, to, content: SmsService.clip(content), campaignName: name.slice(0, 120),
+                from: this.sender, to, content: brandSms(content), campaignName: name.slice(0, 120),
             });
             const data = res.body?.data;
             if (res.status >= 400 || res.body?.success === false) {
